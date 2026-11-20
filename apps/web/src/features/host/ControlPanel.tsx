@@ -1,8 +1,4 @@
-import type {
-  HostRoomView,
-  HostStockView,
-  RoomStatus,
-} from "@tradetech/contracts"
+import type { HostRoomView, RoomStatus } from "@tradetech/contracts"
 import { useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -13,10 +9,17 @@ import { PriceChange } from "@/components/price-change"
 import { formatPrice } from "@/lib/format"
 import { useHostAction } from "@/lib/host-queries"
 import { cn } from "@/lib/utils"
+import { HaltControl } from "./HaltControl"
 
 const PHASE_ACTIONS: Record<
   RoomStatus,
-  readonly { to: RoomStatus; label: string; confirm?: string }[]
+  readonly {
+    to: RoomStatus
+    label: string
+    confirm?: string
+    /** Shown beside irreversible transitions so their weight is visible before the click. */
+    consequence?: string
+  }[]
 > = {
   draft: [{ to: "practice", label: "Open practice" }],
   practice: [
@@ -25,6 +28,7 @@ const PHASE_ACTIONS: Record<
       label: "Go live",
       confirm:
         "Going live wipes all practice trading and starts scoring. Continue?",
+      consequence: "Wipes practice trades and starts scoring.",
     },
   ],
   live: [
@@ -32,6 +36,7 @@ const PHASE_ACTIONS: Record<
       to: "closed",
       label: "Close the event",
       confirm: "Closing ends trading for good. Continue?",
+      consequence: "Ends trading for good and freezes results.",
     },
   ],
   paused: [{ to: "live", label: "Resume event" }],
@@ -67,19 +72,31 @@ export function ControlPanel({
           <p className="text-sm text-muted-foreground">
             {PHASE_COPY[room.status]}
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {PHASE_ACTIONS[room.status].map((action) => (
-              <Button
-                key={action.to}
-                variant={action.to === "closed" ? "destructive" : "default"}
-                disabled={setStatus.isPending}
-                onClick={() =>
-                  (!action.confirm || window.confirm(action.confirm)) &&
-                  setStatus.mutate({ status: action.to })
-                }
-              >
-                {action.label}
-              </Button>
+              <span key={action.to} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <Button
+                  variant={
+                    action.to === "closed"
+                      ? "destructive"
+                      : action.consequence
+                        ? "outline"
+                        : "default"
+                  }
+                  disabled={setStatus.isPending}
+                  onClick={() =>
+                    (!action.confirm || window.confirm(action.confirm)) &&
+                    setStatus.mutate({ status: action.to })
+                  }
+                >
+                  {action.label}
+                </Button>
+                {action.consequence && (
+                  <span className="text-xs text-muted-foreground">
+                    {action.consequence}
+                  </span>
+                )}
+              </span>
             ))}
             {(room.status === "practice" || room.status === "draft") && (
               <Button
@@ -240,8 +257,9 @@ function StockMonitor({ room }: { room: HostRoomView }) {
               <span className="font-semibold">{formatPrice(stock.mid)}</span>
               <PriceChange value={stock.change} className="text-sm" />
             </span>
-            <HaltButton
+            <HaltControl
               stock={stock}
+              pending={halt.isPending}
               onToggle={(halted, rebaseBand) =>
                 halt.mutate({ stockId: stock.id, halted, rebaseBand })
               }
@@ -250,36 +268,5 @@ function StockMonitor({ room }: { room: HostRoomView }) {
         ))}
       </ul>
     </section>
-  )
-}
-
-function HaltButton({
-  stock,
-  onToggle,
-}: {
-  stock: HostStockView
-  onToggle: (halted: boolean, rebaseBand: boolean) => void
-}) {
-  if (!stock.halted) {
-    return (
-      <Button size="sm" variant="outline" onClick={() => onToggle(true, false)}>
-        Halt
-      </Button>
-    )
-  }
-  return (
-    <Button
-      size="sm"
-      onClick={() =>
-        onToggle(
-          false,
-          window.confirm(
-            `Re-centre ${stock.ticker}’s band on the current price before reopening?`
-          )
-        )
-      }
-    >
-      Reopen
-    </Button>
   )
 }

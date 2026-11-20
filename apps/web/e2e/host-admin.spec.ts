@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright"
 import { expect, request, type APIRequestContext } from "@playwright/test"
 import { test } from "./fixtures"
 import { signInAsHost } from "./host-session"
@@ -51,9 +52,27 @@ test("the host resets a password, disqualifies and reinstates a team, and halts 
   await expect(page.getByText("(disqualified)")).toHaveCount(0)
 
   await page.getByRole("button", { name: "Control" }).click()
-  await page.getByRole("button", { name: "Halt" }).click()
+  await page.getByRole("button", { name: "Halt OILCO" }).click()
   await expect(page.getByText("Halted", { exact: true })).toBeVisible()
-  await page.getByRole("button", { name: "Reopen" }).click()
+  // Reopening asks how. Cancel and Escape really cancel (a native confirm used to reopen anyway).
+  await page.getByRole("button", { name: "Reopen OILCO" }).click()
+  const dialog = page.getByRole("alertdialog", { name: "Reopen OILCO?" })
+  await expect(dialog).toContainText("Its band is ₹80.00 to ₹120.00.")
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+  const audit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze()
+  expect(
+    audit.violations
+      .filter((v) => v.impact === "serious" || v.impact === "critical")
+      .map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} ${n.any.map((a) => a.message).join(";")}`).join(" | ")}`)
+  ).toEqual([])
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText("Halted", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Reopen OILCO" }).click()
+  await page.keyboard.press("Escape")
+  await expect(page.getByText("Halted", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Reopen OILCO" }).click()
+  await dialog.getByRole("button", { name: "Re-centre band and reopen" }).click()
   await expect(page.getByText("Halted", { exact: true })).toHaveCount(0)
   await api.dispose()
 })

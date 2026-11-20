@@ -150,7 +150,8 @@
     --accent: var(--neutral-750);
     --accent-foreground: var(--neutral-100);
     --destructive: var(--coral-dark-bg);
-    --destructive-text: var(--coral-dark-bg);
+    /* Lighter than --loss so it clears 4.5:1 on its own 20% tint. */
+    --destructive-text: #ff8a8a;
     --border: var(--neutral-750);
     /* Input outlines reach 3.5:1 against the surface. */
     --input: var(--neutral-500);
