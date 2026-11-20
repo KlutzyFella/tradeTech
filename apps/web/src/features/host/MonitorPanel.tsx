@@ -46,7 +46,7 @@ export function MonitorPanel({ roomId }: { roomId: string }) {
             <h2 id="monitor-teams" className="text-lg font-semibold">
               Teams
             </h2>
-            <p className="text-sm text-muted-foreground">Teams near liquidation are listed first.</p>
+            <p className="text-sm text-muted-foreground">Teams closest to a forced close-out come first. Margin below 1.00× means the team is closed out.</p>
           </div>
           {teams.length === 0 ? (
             <p className="text-sm text-muted-foreground">Add teams on the Setup tab.</p>
@@ -87,11 +87,16 @@ function Margin({ team }: { team: MonitorTeam }) {
   const ratio = team.marginHeadroom === null ? "" : ` (${team.marginHeadroom.toFixed(2)}×)`
   switch (team.marginLevel) {
     case "breach":
-      return <span className="font-semibold text-destructive">Being liquidated{ratio}</span>
+      return (
+        <span className="font-semibold text-destructive-text">
+          Below margin{ratio}
+          {team.haltedHoldings.length > 0 && <span className="block text-xs font-normal">Close-out waits for {team.haltedHoldings.join(", ")}</span>}
+        </span>
+      )
     case "watch":
-      return <span className="font-semibold text-warning-text">Near liquidation{ratio}</span>
+      return <span className="font-semibold text-warning-text">Near margin{ratio}</span>
     case "ok":
-      return <span>Safe{ratio}</span>
+      return <span>OK{ratio}</span>
     default:
       return <span className="text-muted-foreground">No positions</span>
   }

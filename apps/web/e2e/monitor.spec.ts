@@ -1,5 +1,5 @@
 import { expect, request, type APIRequestContext } from "@playwright/test"
-import { test } from "./fixtures"
+import { rulesAlreadyRead, test } from "./fixtures"
 import { signInAsHost } from "./host-session"
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:3000"
@@ -53,7 +53,7 @@ test("the host monitor shows trades, connections and a margin breach until the c
   await expect(feed.getByText(/Squeezed shorted 2,000 SQZ at ₹/)).toBeVisible()
   await expect(page.getByText("Orders, last minute").locator("..")).toContainText("1")
   const squeezedRow = page.getByRole("row", { name: /Squeezed/ })
-  await expect(squeezedRow).toContainText(/Safe \(\d+\.\d\d×\)/)
+  await expect(squeezedRow).toContainText(/OK \(\d+\.\d\d×\)/)
   await expect(page.getByRole("row", { name: /Idle/ })).toContainText("No positions")
   await expect(page.getByRole("row", { name: /Idle/ })).toContainText("No orders yet")
   await expect(page.getByRole("row", { name: /Idle/ })).toContainText("Offline")
@@ -70,14 +70,37 @@ test("the host monitor shows trades, connections and a margin breach until the c
   // +300% on a stock the team is short: equity falls below 75% of exposure. The move crosses the band,
   // so the stock halts and the close-out waits, leaving the breach on screen.
   await call(page.request, `${event.base}/news`, { headline: "SQZ triples on takeover", kind: "mechanical", impacts: { [event.stockId]: 3 }, mode: "publish" })
-  await expect(squeezedRow).toContainText(/Being liquidated \(0\.\d\d×\)/)
+  await expect(squeezedRow).toContainText(/Below margin \(0\.\d\d×\)/)
+  await expect(squeezedRow).toContainText("Close-out waits for SQZ")
   await expect(page.getByRole("button", { name: /Monitor/ }).getByLabel("1 margin alert")).toBeVisible()
+  // The host is told the moment it happens, on any tab.
+  await expect(page.getByText(/Squeezed is below margin \(0\.\d\d×\)\. The close-out waits for SQZ to reopen\./).first()).toBeVisible()
   // Breaching teams move to the top.
   await expect(page.getByRole("row").nth(1)).toContainText("Squeezed")
+  // From another tab, a strip keeps the breach in view, with a way back to Monitor.
+  await page.getByRole("button", { name: "Control", exact: true }).click()
+  await expect(page.getByRole("region", { name: "Control" }).getByText(/Squeezed is below margin/)).toBeVisible()
+  await page.getByRole("button", { name: "View in Monitor" }).click()
+
+  // The squeezed team has the app open when the close-out happens.
+  const squeezedContext = await browser.newContext()
+  await rulesAlreadyRead(squeezedContext)
+  const squeezedPage = await squeezedContext.newPage()
+  await call(squeezedPage.request, "/auth/team/login", { roomCode: event.code, loginName: "squeezed", password: "squeeze-pass" })
+  await squeezedPage.goto("/")
+  await expect(squeezedPage.getByLabel("Time left in round")).toBeVisible()
 
   await call(page.request, `${event.base}/stocks/${event.stockId}/halt`, { halted: false, rebaseBand: true })
   await expect(feed.getByText("Margin close-out")).toBeVisible({ timeout: 15_000 })
   await expect(feed.getByText(/Squeezed covered 2,000 SQZ/)).toBeVisible()
-  await expect(squeezedRow).not.toContainText("Being liquidated")
+  await expect(squeezedRow).not.toContainText("Below margin")
+  // The team is told in a banner that stays until dismissed, not a 4-second toast.
+  const banner = squeezedPage.getByRole("alert").filter({ hasText: "Your positions were closed" })
+  await expect(banner).toBeVisible()
+  await squeezedPage.waitForTimeout(5000)
+  await expect(banner).toBeVisible()
+  await banner.getByRole("button", { name: "Dismiss" }).click()
+  await expect(banner).toBeHidden()
+  await squeezedContext.close()
   await event.team.dispose()
 })

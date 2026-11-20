@@ -83,7 +83,7 @@ export function NewsProvider({ teamId, items, loading, error, stocks, heldIds, s
         return new Set(next)
       })
     },
-    [seenKey],
+    [seenKey]
   )
 
   const [placement, setPlacementState] = useState<NewsPlacement>(() => {
@@ -129,7 +129,7 @@ export function NewsProvider({ teamId, items, loading, error, stocks, heldIds, s
       findMentions(`${item.headline}\n${item.body}`, index)
         .map((id) => byId.get(id))
         .filter((s): s is StockView => s !== undefined),
-    [index, byId],
+    [index, byId]
   )
 
   const list = useMemo(() => items ?? [], [items])
@@ -152,7 +152,15 @@ export function NewsProvider({ teamId, items, loading, error, stocks, heldIds, s
     panelCollapsed,
     setPanelCollapsed,
   }
-  return <NewsContext value={value}>{children}</NewsContext>
+  return (
+    <NewsContext value={value}>
+      {children}
+      {/* The one place news is announced: each new story once, never its changing times or prices. */}
+      <p className="sr-only" aria-live="polite">
+        {breaking ? `Breaking news: ${breaking.headline}` : ""}
+      </p>
+    </NewsContext>
+  )
 }
 
 /**

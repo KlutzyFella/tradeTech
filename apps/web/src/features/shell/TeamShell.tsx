@@ -18,9 +18,10 @@ import { DeskSummary, PortfolioScreen } from "@/features/portfolio/PortfolioScre
 import { HowItWorks } from "@/features/rules/HowItWorks"
 import { api } from "@/lib/api"
 import { formatClock, useCountdown } from "@/lib/countdown"
-import { useLiveUpdates } from "@/lib/live"
+import { useLiquidationNotice, useLiveUpdates } from "@/lib/live"
 import { useMarket, useNews, usePortfolio } from "@/lib/queries"
 import { BESIDE_NEWS_QUERY, DESKTOP_QUERY, useMediaQuery, VERY_WIDE_QUERY, WIDE_DESK_QUERY } from "@/lib/use-media-query"
+import { minuteMark, roundAnnouncement, type RoundMoment } from "@/lib/round-announcements"
 import { cn } from "@/lib/utils"
 
 type Tab = "market" | "news" | "portfolio" | "activity"
@@ -243,6 +244,8 @@ function TeamHeader({ me, status, round, fetchedAt, connected, stale, desktop, b
   const queryClient = useQueryClient()
   const logout = useMutation({ mutationFn: () => api.post("/auth/logout"), onSuccess: () => queryClient.clear() })
   const remaining = useCountdown(round, fetchedAt)
+  const roundMessage = useRoundAnnouncement(round, remaining)
+  const { notice, dismiss } = useLiquidationNotice()
   const showClock = round !== null && round.status !== "ended"
   const lowTime = round?.status === "running" && remaining !== null && remaining < 60_000
 
@@ -270,7 +273,11 @@ function TeamHeader({ me, status, round, fetchedAt, connected, stale, desktop, b
             <span className="text-[0.65rem] tracking-wide text-muted-foreground max-lg:hidden">
               {round.kind === "practice" ? "Practice" : "Round"} {round.sequence}
             </span>
-            <p aria-label="Time left in round" className={cn("figures font-heading text-xl font-semibold lg:text-2xl", lowTime && "text-brand-text")}>
+            <p
+              role="timer"
+              aria-label="Time left in round"
+              className={cn("figures font-heading text-xl font-semibold lg:text-2xl", lowTime && "text-brand-text")}
+            >
               {round.status === "paused" ? "Paused" : round.status === "pending" ? "Starting soon" : formatClock(remaining ?? 0)}
             </p>
           </div>
@@ -288,6 +295,19 @@ function TeamHeader({ me, status, round, fetchedAt, connected, stale, desktop, b
           </Button>
         </div>
       </div>
+      <p className="sr-only" aria-live="polite">
+        {roundMessage}
+      </p>
+      {notice && (
+        <div role="alert" className="border-t border-destructive/40 bg-loss-tint">
+          <div className="mx-auto flex w-full max-w-[1920px] items-start gap-3 px-4 py-2 text-sm text-destructive-text lg:px-5 2xl:px-8">
+            <p className="flex-1 font-medium">{notice}</p>
+            <Button variant="ghost" size="sm" onClick={dismiss}>
+              Dismiss
+            </Button>
+          </div>
+        </div>
+      )}
       {/* Always present, so the warning is announced when it appears. */}
       <div role="status" aria-live="polite">
         {stale && (
@@ -300,4 +320,21 @@ function TeamHeader({ me, status, round, fetchedAt, connected, stale, desktop, b
       {banner}
     </header>
   )
+}
+
+/** The latest round change worth announcing (start, pause, resume, end, 5- and 1-minute marks); never the ticking seconds. */
+function useRoundAnnouncement(round: RoundView | null, remaining: number | null): string {
+  const moment: RoundMoment & { id: string | null } = {
+    status: round?.status ?? null,
+    mark: minuteMark(round?.status ?? null, remaining),
+    id: round?.id ?? null,
+  }
+  const [prev, setPrev] = useState(moment)
+  const [message, setMessage] = useState("")
+  if (prev.status !== moment.status || prev.mark !== moment.mark || prev.id !== moment.id) {
+    setPrev(moment)
+    const next = roundAnnouncement(prev.id === moment.id ? prev : { status: null, mark: null }, moment)
+    if (next) setMessage(next)
+  }
+  return message
 }

@@ -16,7 +16,8 @@ createRoot(document.getElementById("root")!).render(
     <ThemeProvider defaultTheme="dark">
       <QueryClientProvider client={queryClient}>
         <App />
-        <Toaster position="top-center" />
+        {/* Bottom, clear of the sticky header (clock, score) and above the phone tab bar. */}
+        <Toaster position="bottom-center" mobileOffset={{ bottom: 88 }} />
       </QueryClientProvider>
     </ThemeProvider>
   </StrictMode>

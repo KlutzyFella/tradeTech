@@ -27,11 +27,7 @@ export function NewsStory({ item, density, isNew, isLatest, now }: NewsStoryProp
   return (
     <article
       aria-labelledby={`story-${density}-${item.id}`}
-      className={cn(
-        "relative flex flex-col gap-1.5",
-        reader ? "px-5 py-5 sm:px-6" : compact ? "px-5 py-3.5" : "px-4 py-4",
-        isNew && "bg-brand/[0.06]",
-      )}
+      className={cn("relative flex flex-col gap-1.5", reader ? "px-5 py-5 sm:px-6" : compact ? "px-5 py-3.5" : "px-4 py-4", isNew && "bg-brand/[0.06]")}
     >
       {isNew && <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-brand-text" />}
       <p className="figures flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -42,23 +38,18 @@ export function NewsStory({ item, density, isNew, isLatest, now }: NewsStoryProp
         </time>
         {item.sourceLabel && <span>— {item.sourceLabel}</span>}
         {aboutHoldings.length > 0 && (
-          <span className="rounded-sm bg-warning/15 px-1.5 py-px font-medium text-warning-text">
-            You hold {aboutHoldings.map((s) => s.ticker).join(", ")}
-          </span>
+          <span className="rounded-sm bg-warning/15 px-1.5 py-px font-medium text-warning-text">You hold {aboutHoldings.map((s) => s.ticker).join(", ")}</span>
         )}
       </p>
       <h3
         id={`story-${density}-${item.id}`}
-        className={cn("font-semibold leading-snug text-pretty", reader ? (isLatest ? "text-2xl" : "text-xl") : compact ? "text-sm" : "text-base")}
+        className={cn("leading-snug font-semibold text-pretty", reader ? (isLatest ? "text-2xl" : "text-xl") : compact ? "text-sm" : "text-base")}
       >
         {item.headline}
       </h3>
       {item.body && (
         <p
-          className={cn(
-            "leading-relaxed text-pretty text-muted-foreground",
-            reader ? "max-w-[68ch] text-base" : compact ? "line-clamp-3 text-xs" : "text-sm",
-          )}
+          className={cn("leading-relaxed text-pretty text-muted-foreground", reader ? "max-w-[68ch] text-base" : compact ? "line-clamp-3 text-xs" : "text-sm")}
         >
           {item.body}
         </p>
@@ -78,8 +69,8 @@ function MentionChips({ stocks, onSelect, size }: { stocks: readonly StockView[]
             onClick={() => onSelect(stock)}
             aria-label={`Trade ${stock.ticker}, ${formatPrice(stock.mid)}, ${stock.change >= 0 ? "up" : "down"} ${Math.abs(stock.change * 100).toFixed(2)}% today`}
             className={cn(
-              "figures inline-flex items-center gap-1.5 rounded-md border border-border bg-background font-medium outline-none transition-colors hover:border-foreground/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
-              size === "md" ? "h-8 px-2.5 text-sm" : "h-7 px-2 text-xs",
+              "figures inline-flex items-center gap-1.5 rounded-md border border-border bg-background font-medium transition-colors outline-none hover:border-foreground/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+              size === "md" ? "h-8 px-2.5 text-sm" : "h-7 px-2 text-xs"
             )}
           >
             <span translate="no" className="font-heading font-semibold tracking-wide">

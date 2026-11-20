@@ -249,6 +249,8 @@ export interface MonitorTeam {
   /** Actual ÷ required for the tighter maintenance rule; below 1 means forced liquidation. */
   readonly marginHeadroom: number | null
   readonly marginLevel: MarginLevel
+  /** Tickers the team holds that can't trade right now (halted or news pause): a forced close-out waits for them. */
+  readonly haltedHoldings: readonly string[]
 }
 
 export interface MonitorTrade {

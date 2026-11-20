@@ -35,7 +35,9 @@ export async function monitorView(db: PrismaClient, room: Room, countConnections
   ])
   const rules = parseRoomRules(room.rules)
   const quotes = quotesFor(stocks, rules)
-  const lastOrderAt = new Map(lastOrders.map((o) => [o.teamId, o._max.acceptedAt]))
+  // Stocks that can't trade now: a forced close-out of a position in them waits (blueprint §6).
+  const frozenTickers = new Map(stocks.filter((st) => st.halted || (st.reopensAt !== null && st.reopensAt > now)).map((st) => [st.id, st.ticker]))
+    const lastOrderAt = new Map(lastOrders.map((o) => [o.teamId, o._max.acceptedAt]))
   const minuteCounts = new Map<bigint, number>()
   for (const o of lastMinute) minuteCounts.set(o.teamId, (minuteCounts.get(o.teamId) ?? 0) + 1)
 
@@ -54,6 +56,7 @@ export async function monitorView(db: PrismaClient, room: Room, countConnections
       shortNotionalPaise: toPaise(metrics.shortNotional),
       marginHeadroom: headroom,
       marginLevel: team.status === 'active' ? marginLevel(headroom) : 'none',
+      haltedHoldings: team.positions.flatMap((p) => frozenTickers.get(p.stockId) ?? []).sort(),
     }
   })
 

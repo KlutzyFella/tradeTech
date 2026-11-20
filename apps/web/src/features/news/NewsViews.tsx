@@ -28,12 +28,11 @@ function NewsFeed({ density, active }: { density: StoryDensity; active: boolean 
   }
   const firstOld = items.findIndex((i) => !highlighted.has(i.id))
   return (
-    <ol aria-live="polite" className="divide-y divide-border">
+    // Not a live region: relative times and prices update in here. New stories are announced once by NewsProvider.
+    <ol className="divide-y divide-border">
       {items.map((item, i) => (
         <li key={item.id}>
-          {i === firstOld && firstOld > 0 && (
-            <p className="bg-muted/50 px-5 py-1.5 text-[0.7rem] font-medium tracking-wide text-muted-foreground">Earlier</p>
-          )}
+          {i === firstOld && firstOld > 0 && <p className="bg-muted/50 px-5 py-1.5 text-[0.7rem] font-medium tracking-wide text-muted-foreground">Earlier</p>}
           <NewsStory item={item} density={density} isNew={highlighted.has(item.id)} isLatest={i === 0} now={now} />
         </li>
       ))}
@@ -64,8 +63,8 @@ export function PlacementControl({ allowBeside }: { allowBeside: boolean }) {
             title={disabled ? "Needs a wider window" : o.hint}
             onClick={() => setPlacement(o.value)}
             className={cn(
-              "flex flex-col items-start rounded-md px-3 py-1.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
-              placement === o.value ? "bg-background shadow-sm ring-1 ring-foreground/25" : "hover:bg-background/50",
+              "flex flex-col items-start rounded-md px-3 py-1.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
+              placement === o.value ? "bg-background shadow-sm ring-1 ring-foreground/25" : "hover:bg-background/50"
             )}
           >
             <span className="text-sm font-medium">{o.label}</span>
@@ -121,9 +120,7 @@ export function NewsPanel({ allowBeside }: { allowBeside: boolean }) {
       <header className="flex items-center gap-2 border-b border-border py-1.5 pr-1.5 pl-5">
         <h2 id="news-panel-heading" className="flex flex-1 items-center gap-2 text-base font-semibold">
           News
-          {unread.size > 0 && (
-            <span className="rounded-full bg-brand px-1.5 text-xs font-semibold text-brand-foreground">{unread.size} new</span>
-          )}
+          {unread.size > 0 && <span className="rounded-full bg-brand px-1.5 text-xs font-semibold text-brand-foreground">{unread.size} new</span>}
         </h2>
         {allowBeside && (
           <Button variant="ghost" size="icon-sm" aria-label="Show news beside the market" title="Show beside the market" onClick={() => setPlacement("beside")}>
@@ -146,7 +143,11 @@ export function NewsPanel({ allowBeside }: { allowBeside: boolean }) {
       </header>
       {panelCollapsed ? (
         latest && (
-          <button type="button" onClick={openNewsTab} className="px-5 py-3 text-left text-sm outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+          <button
+            type="button"
+            onClick={openNewsTab}
+            className="px-5 py-3 text-left text-sm outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          >
             <span className="text-xs text-muted-foreground">Latest: </span>
             <span className="font-medium">{latest.headline}</span>
           </button>
@@ -164,7 +165,10 @@ export function NewsPanel({ allowBeside }: { allowBeside: boolean }) {
 export function NewsColumn() {
   const { unread, openNewsTab, setPlacement } = useNewsContext()
   return (
-    <section aria-labelledby="news-column-heading" className="flex min-h-0 flex-col self-start rounded-lg border border-border bg-surface lg:sticky lg:top-[5.25rem]">
+    <section
+      aria-labelledby="news-column-heading"
+      className="flex min-h-0 flex-col self-start rounded-lg border border-border bg-surface lg:sticky lg:top-[5.25rem]"
+    >
       <header className="flex items-center gap-2 border-b border-border py-1.5 pr-1.5 pl-4">
         <h2 id="news-column-heading" className="flex flex-1 items-center gap-2 text-base font-semibold">
           News
@@ -193,7 +197,11 @@ export function BreakingNewsStrip() {
   if (!breaking) return null
   const mentions = mentionsOf(breaking)
   return (
-    <div role="status" aria-label="Breaking news" className="border-t border-brand/40 bg-brand/10 motion-safe:animate-in motion-safe:slide-in-from-top-1 motion-safe:fade-in">
+    <div
+      role="region"
+      aria-label="Breaking news"
+      className="border-t border-brand/40 bg-brand/10 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1"
+    >
       <div className="mx-auto flex w-full max-w-[1920px] flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 lg:px-5 2xl:px-8">
         <span className="rounded-sm bg-brand px-1.5 py-0.5 font-heading text-xs font-semibold tracking-wide text-brand-foreground">Breaking</span>
         <p className="min-w-0 flex-1 truncate text-sm font-semibold max-sm:basis-[calc(100%-6rem)]">{breaking.headline}</p>

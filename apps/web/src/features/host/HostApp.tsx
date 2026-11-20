@@ -22,6 +22,7 @@ import { useHostMonitor, useHostRoom, useTemplateAction } from "@/lib/host-queri
 import { SMALL_TABLET_QUERY, useMediaQuery } from "@/lib/use-media-query"
 import { cn } from "@/lib/utils"
 import { ControlPanel } from "./ControlPanel"
+import { MarginAlertStrip, useMarginToasts } from "./MarginAlerts"
 import { marginAlertCount, MonitorPanel } from "./MonitorPanel"
 import { NewsDesk } from "./NewsDesk"
 import { RoomStatusBadge } from "./RoomStatusBadge"
@@ -90,7 +91,9 @@ export function HostApp({ me }: { me: Extract<Me, { kind: "host" }> }) {
 function RoomConsole({ roomId }: { roomId: string }) {
   const [tab, setTab] = useState<Tab>("control")
   const room = useHostRoom(roomId)
-  const alerts = marginAlertCount(useHostMonitor(roomId).data)
+  const monitor = useHostMonitor(roomId)
+  const alerts = marginAlertCount(monitor.data)
+  useMarginToasts(monitor.data)
   if (room.isPending) return <p className="text-sm text-muted-foreground">Loading event…</p>
   if (room.isError) return <p className="text-sm text-destructive">{room.error.message}</p>
   const data = room.data
@@ -129,6 +132,7 @@ function RoomConsole({ roomId }: { roomId: string }) {
         </nav>
       </aside>
       <section aria-label={TABS.find((t) => t.id === tab)?.label} className="min-w-0">
+        {tab !== "monitor" && <MarginAlertStrip view={monitor.data} onOpenMonitor={() => setTab("monitor")} />}
         {tab === "control" && <ControlPanel room={data} fetchedAt={room.dataUpdatedAt} />}
         {tab === "monitor" && <MonitorPanel roomId={roomId} />}
         {tab === "news" && <NewsDesk room={data} />}

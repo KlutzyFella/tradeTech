@@ -60,7 +60,7 @@ test("a host sets up and runs a round; a team sees the clock and the news move p
   await host.getByRole("button", { name: "Publish now" }).first().click()
 
   // The breaking strip carries the real headline and the stock it names.
-  const strip = team.getByRole("status", { name: "Breaking news" })
+  const strip = team.getByRole("region", { name: "Breaking news" })
   await expect(strip).toContainText("Meridian Oil refinery outage cuts supply")
   await expect(team.getByRole("button", { name: /^OILCO/ })).toContainText("₹108.00")
 

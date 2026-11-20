@@ -65,7 +65,7 @@ test("breaking news names the stocks in the story and opens the ticket from them
   await openAsTeam(page)
   await publish("Skyline Airways cuts routes as fuel climbs", "Analysts expect Meridian Oil to benefit.")
 
-  const strip = page.getByRole("status", { name: "Breaking news" })
+  const strip = page.getByRole("region", { name: "Breaking news" })
   await expect(strip).toContainText("Skyline Airways cuts routes as fuel climbs")
   await expect(strip.getByRole("button", { name: /^Trade AIRCO/ })).toBeVisible()
   await expect(strip.getByRole("button", { name: /^Trade OILCO/ })).toBeVisible()

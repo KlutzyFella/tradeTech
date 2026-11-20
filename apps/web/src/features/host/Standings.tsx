@@ -18,74 +18,41 @@ const frozenTime = new Intl.DateTimeFormat("en-IN", {
   timeStyle: "medium",
 })
 
-export function Standings({
-  roomId,
-  startingCashPaise,
-}: {
-  roomId: string
-  startingCashPaise: number
-}) {
+export function Standings({ roomId, startingCashPaise }: { roomId: string; startingCashPaise: number }) {
   const board = useQuery({
     queryKey: hostKeys.board(roomId),
-    queryFn: () =>
-      api.get<HostStandingsView>(`/host/rooms/${roomId}/leaderboard`),
+    queryFn: () => api.get<HostStandingsView>(`/host/rooms/${roomId}/leaderboard`),
     refetchInterval: 2000,
   })
-  const visibility = useHostAction<{ public: boolean }>(
-    roomId,
-    () => "/leaderboard/visibility"
-  )
-  if (!board.data)
-    return <p className="text-sm text-muted-foreground">Loading standings…</p>
+  const visibility = useHostAction<{ public: boolean }>(roomId, () => "/leaderboard/visibility")
+  if (!board.data) return <p className="text-sm text-muted-foreground">Loading standings…</p>
   const { final, frozenAt, leaderboardPublic, entries } = board.data
 
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="text-lg font-semibold">
-            {final ? "Final results" : "Live standings"}
-          </h2>
+          <h2 className="text-lg font-semibold">{final ? "Final results" : "Live standings"}</h2>
           <p className="text-sm text-muted-foreground">
-            {final && frozenAt
-              ? `Frozen ${frozenTime.format(new Date(frozenAt))}`
-              : "By liquidation value, updating every 2 seconds"}
+            {final && frozenAt ? `Frozen ${frozenTime.format(new Date(frozenAt))}` : "By liquidation value, updating every 2 seconds"}
           </p>
         </div>
         {entries.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Add teams to see standings.
-          </p>
+          <p className="text-sm text-muted-foreground">Add teams to see standings.</p>
         ) : (
           <ol className="divide-y divide-border border-y border-border">
             {entries.map((entry) => {
               const result = entry.liquidationValuePaise - startingCashPaise
               return (
-                <li
-                  key={entry.teamId}
-                  className="figures flex items-center gap-3 py-2.5"
-                >
-                  <span className="w-8 text-right font-semibold">
-                    {entry.rank ?? "—"}
-                  </span>
+                <li key={entry.teamId} className="figures flex items-center gap-3 py-2.5">
+                  <span className="w-8 text-right font-semibold">{entry.rank ?? "—"}</span>
                   <span className="flex-1">
                     {entry.name}
-                    {entry.status !== "active" && (
-                      <span className="text-destructive">
-                        {" "}
-                        ({entry.status})
-                      </span>
-                    )}
+                    {entry.status !== "active" && <span className="text-destructive"> ({entry.status})</span>}
                   </span>
                   <span className="flex flex-col items-end">
                     <span>{formatPaiseWhole(entry.liquidationValuePaise)}</span>
-                    <span
-                      className={cn(
-                        "text-sm",
-                        trend(result) === "gain" && "text-gain",
-                        trend(result) === "loss" && "text-loss"
-                      )}
-                    >
+                    <span className={cn("text-sm", trend(result) === "gain" && "text-gain", trend(result) === "loss" && "text-loss")}>
                       {result > 0 ? "▲ " : result < 0 ? "▼ " : ""}
                       {formatSignedPaise(result)}
                     </span>
@@ -101,27 +68,16 @@ export function Standings({
         <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
           <h2 className="text-lg font-semibold">What teams see</h2>
           <p className="text-sm text-muted-foreground">
-            {leaderboardPublic
-              ? "Teams can see their rank and the full table."
-              : "Teams see only their own score. Ranks and the table are hidden."}
+            {leaderboardPublic ? "Teams can see their rank and the full table." : "Teams see only their own score. Ranks and the table are hidden."}
           </p>
-          <Button
-            variant="outline"
-            className="self-start"
-            disabled={visibility.isPending}
-            onClick={() => visibility.mutate({ public: !leaderboardPublic })}
-          >
-            {leaderboardPublic
-              ? "Hide leaderboard from teams"
-              : "Show leaderboard to teams"}
+          <Button variant="outline" className="self-start" disabled={visibility.isPending} onClick={() => visibility.mutate({ public: !leaderboardPublic })}>
+            {leaderboardPublic ? "Hide leaderboard from teams" : "Show leaderboard to teams"}
           </Button>
         </section>
 
         <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
           <h2 className="text-lg font-semibold">Download records</h2>
-          <p className="text-sm text-muted-foreground">
-            CSV files for results, audits and disputes.
-          </p>
+          <p className="text-sm text-muted-foreground">CSV files for results, audits and disputes.</p>
           <div className="flex flex-wrap gap-2">
             {EXPORTS.map((e) => (
               <a

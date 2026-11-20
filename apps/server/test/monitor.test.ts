@@ -78,7 +78,16 @@ describe('host live monitor', () => {
     }
   })
 
-  it('is host-only and limited to the host’s own rooms', async () => {
+  it('lists the held stocks a close-out would have to wait for', async () => {
+    const { roomId, host, stocks, teams } = await setupRoom(app, { teams: 2 })
+    await app.inject({ method: 'POST', url: '/api/orders', cookies: teams[0]!, payload: order(stocks.DEEP!, 'buy', 100) })
+    await app.inject({ method: 'POST', url: `/api/host/rooms/${roomId}/stocks/${stocks.DEEP}/halt`, cookies: host, payload: { halted: true } })
+    const [holder, idle] = (await monitor(roomId, host)).json().data.teams
+    expect(holder.haltedHoldings).toEqual(['DEEP'])
+    expect(idle.haltedHoldings).toEqual([])
+  })
+
+    it('is host-only and limited to the host’s own rooms', async () => {
     const { roomId, teams } = await setupRoom(app)
     expect((await monitor(roomId, teams[0]!)).statusCode).toBe(403)
     const other = await loginHost(app, 'other@example.com', 'other-password-1')

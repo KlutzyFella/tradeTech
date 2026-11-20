@@ -26,8 +26,7 @@ const PHASE_ACTIONS: Record<
     {
       to: "live",
       label: "Go live",
-      confirm:
-        "Going live wipes all practice trading and starts scoring. Continue?",
+      confirm: "Going live wipes all practice trading and starts scoring. Continue?",
       consequence: "Wipes practice trades and starts scoring.",
     },
   ],
@@ -50,17 +49,8 @@ const PHASE_COPY: Record<RoomStatus, string> = {
   closed: "Closed — trading has ended.",
 }
 
-export function ControlPanel({
-  room,
-  fetchedAt,
-}: {
-  room: HostRoomView
-  fetchedAt: number
-}) {
-  const setStatus = useHostAction<{ status: RoomStatus }>(
-    room.id,
-    () => "/status"
-  )
+export function ControlPanel({ room, fetchedAt }: { room: HostRoomView; fetchedAt: number }) {
+  const setStatus = useHostAction<{ status: RoomStatus }>(room.id, () => "/status")
   const reset = useHostAction(room.id, () => "/reset-practice", {
     success: "Practice reset",
   })
@@ -69,43 +59,25 @@ export function ControlPanel({
       <div className="flex flex-col gap-6">
         <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
           <h2 className="text-lg font-semibold">Event</h2>
-          <p className="text-sm text-muted-foreground">
-            {PHASE_COPY[room.status]}
-          </p>
+          <p className="text-sm text-muted-foreground">{PHASE_COPY[room.status]}</p>
           <div className="flex flex-wrap items-center gap-2">
             {PHASE_ACTIONS[room.status].map((action) => (
               <span key={action.to} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Button
-                  variant={
-                    action.to === "closed"
-                      ? "destructive"
-                      : action.consequence
-                        ? "outline"
-                        : "default"
-                  }
+                  variant={action.to === "closed" ? "destructive" : action.consequence ? "outline" : "default"}
                   disabled={setStatus.isPending}
-                  onClick={() =>
-                    (!action.confirm || window.confirm(action.confirm)) &&
-                    setStatus.mutate({ status: action.to })
-                  }
+                  onClick={() => (!action.confirm || window.confirm(action.confirm)) && setStatus.mutate({ status: action.to })}
                 >
                   {action.label}
                 </Button>
-                {action.consequence && (
-                  <span className="text-xs text-muted-foreground">
-                    {action.consequence}
-                  </span>
-                )}
+                {action.consequence && <span className="text-xs text-muted-foreground">{action.consequence}</span>}
               </span>
             ))}
             {(room.status === "practice" || room.status === "draft") && (
               <Button
                 variant="outline"
                 disabled={reset.isPending}
-                onClick={() =>
-                  window.confirm("Reset every team’s practice trading?") &&
-                  reset.mutate(undefined)
-                }
+                onClick={() => window.confirm("Reset every team’s practice trading?") && reset.mutate(undefined)}
               >
                 Reset practice
               </Button>
@@ -119,28 +91,13 @@ export function ControlPanel({
   )
 }
 
-function RoundControls({
-  room,
-  fetchedAt,
-}: {
-  room: HostRoomView
-  fetchedAt: number
-}) {
+function RoundControls({ room, fetchedAt }: { room: HostRoomView; fetchedAt: number }) {
   const [minutes, setMinutes] = useState("20")
-  const create = useHostAction<{ durationMinutes: number }>(
-    room.id,
-    () => "/rounds"
-  )
-  const act = useHostAction<{ action: "start" | "pause" | "resume" | "end" }>(
-    room.id,
-    (v) => `/rounds/current/${v.action}`,
-    { body: () => ({}) }
-  )
+  const create = useHostAction<{ durationMinutes: number }>(room.id, () => "/rounds")
+  const act = useHostAction<{ action: "start" | "pause" | "resume" | "end" }>(room.id, (v) => `/rounds/current/${v.action}`, { body: () => ({}) })
   const round = room.round
   const remaining = useCountdown(round, fetchedAt)
-  const canCreate =
-    (room.status === "practice" || room.status === "live") &&
-    (!round || round.status === "ended")
+  const canCreate = (room.status === "practice" || room.status === "live") && (!round || round.status === "ended")
 
   return (
     <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
@@ -150,44 +107,24 @@ function RoundControls({
           <p
             className={cn(
               "figures font-heading text-6xl font-semibold tracking-tight",
-              round.status === "running" &&
-                (remaining ?? 0) < 60_000 &&
-                "text-brand-text"
+              round.status === "running" && (remaining ?? 0) < 60_000 && "text-brand-text"
             )}
           >
             {formatClock(remaining ?? 0)}
           </p>
           <p className="text-sm text-muted-foreground">
-            {round.kind === "practice" ? "Practice" : "Scored"} round{" "}
-            {round.sequence} — {round.status}
+            {round.kind === "practice" ? "Practice" : "Scored"} round {round.sequence} — {round.status}
           </p>
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">No rounds yet.</p>
       )}
       <div className="flex flex-wrap gap-2">
-        {round?.status === "pending" && (
-          <Button onClick={() => act.mutate({ action: "start" })}>
-            Start round
-          </Button>
-        )}
-        {round?.status === "running" && (
-          <Button onClick={() => act.mutate({ action: "pause" })}>Pause</Button>
-        )}
-        {round?.status === "paused" && (
-          <Button onClick={() => act.mutate({ action: "resume" })}>
-            Resume
-          </Button>
-        )}
+        {round?.status === "pending" && <Button onClick={() => act.mutate({ action: "start" })}>Start round</Button>}
+        {round?.status === "running" && <Button onClick={() => act.mutate({ action: "pause" })}>Pause</Button>}
+        {round?.status === "paused" && <Button onClick={() => act.mutate({ action: "resume" })}>Resume</Button>}
         {round && round.status !== "ended" && (
-          <Button
-            variant="outline"
-            onClick={() =>
-              window.confirm(
-                "End this round now? Trading stops immediately."
-              ) && act.mutate({ action: "end" })
-            }
-          >
+          <Button variant="outline" onClick={() => window.confirm("End this round now? Trading stops immediately.") && act.mutate({ action: "end" })}>
             End round
           </Button>
         )}
@@ -200,17 +137,11 @@ function RoundControls({
               id="round-minutes"
               inputMode="decimal"
               value={minutes}
-              onChange={(e) =>
-                setMinutes(e.target.value.replace(/[^\d.]/g, ""))
-              }
+              onChange={(e) => setMinutes(e.target.value.replace(/[^\d.]/g, ""))}
               className="figures w-28"
             />
           </div>
-          <Button
-            variant="outline"
-            disabled={!Number(minutes)}
-            onClick={() => create.mutate({ durationMinutes: Number(minutes) })}
-          >
+          <Button variant="outline" disabled={!Number(minutes)} onClick={() => create.mutate({ durationMinutes: Number(minutes) })}>
             New {room.status === "live" ? "scored" : "practice"} round
           </Button>
         </div>
@@ -231,9 +162,7 @@ function StockMonitor({ room }: { room: HostRoomView }) {
     <section className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-lg font-semibold">Market</h2>
-        <p className="text-xs text-muted-foreground">
-          Halt a stock to stop its trading; reopen to resume.
-        </p>
+        <p className="text-xs text-muted-foreground">Halt a stock to stop its trading; reopen to resume.</p>
       </div>
       <ul className="divide-y divide-border border-y border-border">
         {room.stocks.map((stock) => (
@@ -241,29 +170,17 @@ function StockMonitor({ room }: { room: HostRoomView }) {
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="flex items-center gap-2 font-heading font-semibold tracking-wide">
                 {stock.ticker}
-                {stock.halted && (
-                  <Badge variant="destructive">
-                    {stock.haltReason === "band" ? "Halted: band" : "Halted"}
-                  </Badge>
-                )}
+                {stock.halted && <Badge variant="destructive">{stock.haltReason === "band" ? "Halted: band" : "Halted"}</Badge>}
               </span>
               <span className="figures text-sm text-muted-foreground">
-                Band {formatPrice(stock.bandLow)} to{" "}
-                {formatPrice(stock.bandHigh)}, {stock.borrowUsed} of{" "}
-                {stock.borrowPool} lent
+                Band {formatPrice(stock.bandLow)} to {formatPrice(stock.bandHigh)}, {stock.borrowUsed} of {stock.borrowPool} lent
               </span>
             </span>
             <span className="figures flex flex-col items-end">
               <span className="font-semibold">{formatPrice(stock.mid)}</span>
               <PriceChange value={stock.change} className="text-sm" />
             </span>
-            <HaltControl
-              stock={stock}
-              pending={halt.isPending}
-              onToggle={(halted, rebaseBand) =>
-                halt.mutate({ stockId: stock.id, halted, rebaseBand })
-              }
-            />
+            <HaltControl stock={stock} pending={halt.isPending} onToggle={(halted, rebaseBand) => halt.mutate({ stockId: stock.id, halted, rebaseBand })} />
           </li>
         ))}
       </ul>
