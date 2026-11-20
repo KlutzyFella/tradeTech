@@ -19,9 +19,31 @@ export const queryKeys = {
  * Sockets never carry prices or balances; a reconnect refetches everything,
  * so a missed signal cannot leave the screen stale.
  */
-export function useLiveUpdates(enabled: boolean): { connected: boolean } {
+/** While the socket is down, refetch what moves every this many ms so prices never silently freeze. */
+const OFFLINE_POLL_MS = 5000
+/** Disconnections shorter than this (a blip, a page load) don't warn the team. */
+const STALE_AFTER_MS = 2000
+
+export function useLiveUpdates(enabled: boolean): { connected: boolean; stale: boolean } {
   const queryClient = useQueryClient()
   const [connected, setConnected] = useState(false)
+  const [stale, setStale] = useState(false)
+
+  // Offline fallback: poll the moving parts, and flag the screen as possibly stale after a grace period.
+  useEffect(() => {
+    if (!enabled || connected) return
+    const poll = setInterval(() => {
+      for (const key of [queryKeys.market, queryKeys.portfolio, queryKeys.news, queryKeys.orders]) {
+        void queryClient.invalidateQueries({ queryKey: key })
+      }
+    }, OFFLINE_POLL_MS)
+    const grace = setTimeout(() => setStale(true), STALE_AFTER_MS)
+    return () => {
+      clearInterval(poll)
+      clearTimeout(grace)
+      setStale(false)
+    }
+  }, [enabled, connected, queryClient])
 
   useEffect(() => {
     if (!enabled) return
@@ -56,5 +78,5 @@ export function useLiveUpdates(enabled: boolean): { connected: boolean } {
     }
   }, [enabled, queryClient])
 
-  return { connected }
+  return { connected, stale }
 }

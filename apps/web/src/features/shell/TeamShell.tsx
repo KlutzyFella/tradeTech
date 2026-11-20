@@ -77,7 +77,7 @@ function TeamLayout({ me, tab, setTab, selected, setSelected }: TeamLayoutProps)
   const canShowBeside = useMediaQuery(BESIDE_NEWS_QUERY)
   const wide = useMediaQuery(WIDE_DESK_QUERY)
   const veryWide = useMediaQuery(VERY_WIDE_QUERY)
-  const { connected } = useLiveUpdates(true)
+  const { connected, stale } = useLiveUpdates(true)
   const market = useMarket()
   const { unread, placement } = useNewsContext()
   // "Beside market" needs room; on narrower windows it falls back to the side panel.
@@ -94,6 +94,7 @@ function TeamLayout({ me, tab, setTab, selected, setSelected }: TeamLayoutProps)
       round={market.data?.round ?? null}
       fetchedAt={market.dataUpdatedAt}
       connected={connected}
+      stale={stale}
       desktop={desktop}
       banner={<BreakingNewsStrip />}
     />
@@ -224,13 +225,15 @@ interface TeamHeaderProps {
   round: RoundView | null
   fetchedAt: number
   connected: boolean
+  /** Disconnected long enough that prices may be out of date. */
+  stale: boolean
   /** Laptop header shows the score inline; phones get a slim strip under the header row. */
   desktop: boolean
   /** Shown under the header row, inside the sticky area (breaking news). */
   banner?: ReactNode
 }
 
-function TeamHeader({ me, status, round, fetchedAt, connected, desktop, banner }: TeamHeaderProps) {
+function TeamHeader({ me, status, round, fetchedAt, connected, stale, desktop, banner }: TeamHeaderProps) {
   const queryClient = useQueryClient()
   const logout = useMutation({ mutationFn: () => api.post("/auth/logout"), onSuccess: () => queryClient.clear() })
   const remaining = useCountdown(round, fetchedAt)
@@ -272,10 +275,9 @@ function TeamHeader({ me, status, round, fetchedAt, connected, desktop, banner }
           </div>
         )}
         <span
-          role="status"
-          aria-label={connected ? "Live updates connected" : "Reconnecting"}
+          aria-hidden
           title={connected ? "Live updates connected" : "Reconnecting…"}
-          className={cn("size-2 shrink-0 rounded-full", connected ? "bg-gain" : "animate-pulse bg-warning")}
+          className={cn("size-2 shrink-0 rounded-full", connected ? "bg-gain" : "bg-warning motion-safe:animate-pulse")}
         />
         <div className="flex items-center gap-1">
           <HowItWorks teamId={me.teamId} />
@@ -284,6 +286,14 @@ function TeamHeader({ me, status, round, fetchedAt, connected, desktop, banner }
             <LogOutIcon />
           </Button>
         </div>
+      </div>
+      {/* Always present, so the warning is announced when it appears. */}
+      <div role="status" aria-live="polite">
+        {stale && (
+          <p className="border-t border-warning/40 bg-warning/15 px-4 py-1.5 text-center text-sm font-medium text-warning-text">
+            Reconnecting… prices may be a few seconds old.
+          </p>
+        )}
       </div>
       {!desktop && <HeaderScore layout="strip" />}
       {banner}
