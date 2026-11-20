@@ -94,7 +94,7 @@ function EditorForm({ room, stock, onClose }: { room: HostRoomView; stock: HostS
         </SheetDescription>
       </div>
       <fieldset className="flex flex-col gap-3">
-        <legend className="mb-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">Description</legend>
+        <legend className="mb-2 text-xs font-medium text-muted-foreground">Description</legend>
         {text("name", "Company name")}
         {text("sector", "Sector")}
         <div className="flex flex-col gap-1.5">
@@ -109,11 +109,11 @@ function EditorForm({ room, stock, onClose }: { room: HostRoomView; stock: HostS
         </div>
       </fieldset>
       <fieldset className="flex flex-col gap-3">
-        <legend className="mb-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">Trading</legend>
+        <legend className="mb-2 text-xs font-medium text-muted-foreground">Trading</legend>
         {num("openingPrice", "Opening price (₹)", draft, draft ? undefined : "Fixed once practice trading has started.")}
         {num("depth", "Liquidity depth (shares)", setup, "Higher depth: orders move the price less.")}
         {num("sensitivity", "Sensitivity", setup)}
-        {num("bandPercent", "Price band (± %)", setup, "Trades that would cross it are refused; news that crosses it halts the stock.")}
+        {num("bandPercent", "Price band (± %)", setup, "Trades that would cross it are rejected; news that crosses it halts the stock.")}
         {num("borrowPool", "Shares to lend for shorts", setup, `${stock.borrowUsed} currently lent; the pool can't go below that.`)}
         <label className="flex items-center gap-2 text-sm">
           <input

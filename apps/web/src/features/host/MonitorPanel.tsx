@@ -6,6 +6,22 @@ import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query"
 import { timeAgo, useNow } from "@/lib/use-now"
 import { cn } from "@/lib/utils"
 
+/** Short third-person reasons for the host feed; the team's full message is in the tooltip and the CSV. */
+const REJECT_LABELS: Record<string, string> = {
+  wrong_intent: "wrong order type",
+  crosses_zero: "more than held",
+  not_shortable: "not shortable",
+  insufficient_borrow: "no shares left to borrow",
+  order_too_large: "order too large",
+  band: "outside the band",
+  price_protection: "past their price limit",
+  insufficient_cash: "not enough cash",
+  short_limit: "over the short limit",
+  position_limit: "over the position limit",
+  gross_exposure: "over the exposure limit",
+  halted: "stock halted",
+}
+
 const PAST_TENSE: Record<OrderIntent, string> = { buy: "bought", sell: "sold", short: "shorted", cover: "covered" }
 const SEVERITY: Record<MarginLevel, number> = { breach: 0, watch: 1, ok: 2, none: 3 }
 const clock = new Intl.DateTimeFormat("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
@@ -123,7 +139,7 @@ function TeamTable({ teams, now }: { teams: readonly MonitorTeam[]; now: number 
               Orders/min
             </th>
             <th scope="col" className="py-2 pr-3 text-right font-medium">
-              Value
+              Score
             </th>
             <th scope="col" className="py-2 pr-3 text-right font-medium">
               Exposure
@@ -194,7 +210,7 @@ function TradeFeed({ trades }: { trades: readonly MonitorTrade[] }) {
       ) : (
         <ol aria-label="Latest orders, newest first" className="divide-y divide-border border-y border-border text-sm">
           {trades.map((t) => (
-            <li key={t.id} className={cn("figures flex flex-col gap-0.5 py-2", t.status === "rejected" && "text-muted-foreground")}>
+            <li key={t.id} className={cn("figures flex flex-col gap-0.5 py-2")}>
               <div className="flex items-baseline justify-between gap-3">
                 <span>
                   <span className="font-medium text-foreground">{t.teamName}</span> {t.status === "filled" ? PAST_TENSE[t.intent] : `tried to ${t.intent}`}{" "}
@@ -208,7 +224,10 @@ function TradeFeed({ trades }: { trades: readonly MonitorTrade[] }) {
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 {t.forced && <Badge variant="destructive">Margin close-out</Badge>}
                 {t.status === "rejected" ? (
-                  <span>Rejected: {t.rejectMessage ?? "refused"}</span>
+                  <>
+                    <Badge variant="destructive">Rejected</Badge>
+                    <span title={t.rejectMessage ?? undefined}>{REJECT_LABELS[t.rejectReason ?? ""] ?? "rejected"}</span>
+                  </>
                 ) : (
                   t.valuePaise !== null && <span className="text-muted-foreground">{formatPaiseWhole(t.valuePaise)}</span>
                 )}

@@ -157,7 +157,7 @@ function Teams({ room, locked }: { room: HostRoomView; locked: boolean }) {
     teams: { name: string; loginName: string; password: string }[]
   }>(room.id, () => "/teams", { success: "Teams added" })
   const resetPassword = useHostAction<{ teamId: string; password: string }>(room.id, (v) => `/teams/${v.teamId}/password`, {
-    success: "Password reset — the team has been signed out",
+    success: "Password reset. The team has been signed out.",
     body: ({ password }) => ({ password }),
   })
   const setStatus = useHostAction<{

@@ -1,14 +1,14 @@
 import type { PortfolioView } from "@tradetech/contracts"
 import { Skeleton } from "@/components/ui/skeleton"
-import { formatPaise, formatPaiseWhole, formatPrice, formatShares, formatSignedPaise, trend } from "@/lib/format"
+import { formatPaise, formatPaiseWhole, formatPrice, formatShares, formatSignedPaise, formatSignedPaiseWhole, trend } from "@/lib/format"
 import { usePortfolio, useStandings } from "@/lib/queries"
+import { SCORE_DEFINITION } from "@/features/rules/rules-copy"
 import { cn } from "@/lib/utils"
 
 const toneClass = (value: number) => cn(trend(value) === "gain" && "text-gain", trend(value) === "loss" && "text-loss")
 const arrow = (value: number) => (value > 0 ? "▲ " : value < 0 ? "▼ " : "")
 
-const SCORE_EXPLAINER =
-  "Your score is the cash you would have after selling every holding and buying back every short at the dealer’s prices, including spread and fees. Market value and equity use the mid-price and are shown for reference."
+const SCORE_EXPLAINER = `${SCORE_DEFINITION} Market value and equity use the market price and are shown for reference; they are not your score.`
 
 interface PortfolioScreenProps {
   /** "wide": KPI row and positions table for laptops; "stacked": phone layout. */
@@ -51,7 +51,7 @@ export function DeskSummary() {
         {[
           ["Available cash", p.availableCashPaise],
           ["Short collateral", p.restrictedCashPaise],
-          ["Equity at mid-price", p.equityPaise],
+          ["Equity at market price (not your score)", p.equityPaise],
         ].map(([label, value]) => (
           <div key={label as string} className="flex items-center justify-between gap-3 px-4 py-2.5">
             <dt className="text-muted-foreground">{label}</dt>
@@ -71,17 +71,18 @@ export function DeskSummary() {
 function ScoreHero({ p, compact = false }: { p: PortfolioView; compact?: boolean }) {
   const result = p.liquidationValuePaise - p.startingCashPaise
   return (
-    <section aria-labelledby={compact ? "desk-score" : "score-heading"} className="relative overflow-hidden rounded-lg border border-border bg-surface px-5 py-4">
+    <section
+      aria-labelledby={compact ? "desk-score" : "score-heading"}
+      className="relative overflow-hidden rounded-lg border border-border bg-surface px-5 py-4"
+    >
       <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-brand" />
-      <h2 id={compact ? "desk-score" : "score-heading"} className="text-xs font-medium tracking-wide text-muted-foreground">
-        Score if you closed everything now
+      <h2 id={compact ? "desk-score" : "score-heading"} className="text-xs font-medium text-muted-foreground">
+        Score
       </h2>
-      <p className={cn("figures font-heading font-semibold tracking-tight", compact ? "text-3xl" : "text-4xl")}>
-        {formatPaiseWhole(p.liquidationValuePaise)}
-      </p>
+      <p className={cn("figures font-heading font-semibold tracking-tight", compact ? "text-3xl" : "text-4xl")}>{formatPaiseWhole(p.liquidationValuePaise)}</p>
       <p className={cn("figures text-sm font-medium", toneClass(result))}>
         {arrow(result)}
-        {formatSignedPaise(result)} since the start
+        {formatSignedPaiseWhole(result)} since the start
       </p>
     </section>
   )
@@ -91,7 +92,7 @@ function Figures({ p, wide }: { p: PortfolioView; wide: boolean }) {
   const tiles: readonly { label: string; value: number; hint?: string }[] = [
     { label: "Available cash", value: p.availableCashPaise, hint: "What you can spend now" },
     { label: "Short collateral", value: p.restrictedCashPaise, hint: "Held against open shorts" },
-    { label: "Equity at mid-price", value: p.equityPaise },
+    { label: "Equity at market price (not your score)", value: p.equityPaise },
     { label: "Gross exposure", value: p.grossExposurePaise },
   ]
   return (

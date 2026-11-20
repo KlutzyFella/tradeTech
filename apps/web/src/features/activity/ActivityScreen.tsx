@@ -9,7 +9,7 @@ const time = new Intl.DateTimeFormat("en-IN", { hour: "2-digit", minute: "2-digi
 const INTENT_LABEL = { buy: "Buy", sell: "Sell", short: "Short", cover: "Cover" } as const
 
 const StatusBadge = ({ order }: { order: OrderView }) =>
-  order.status === "filled" ? <Badge variant="positive">Filled</Badge> : <Badge variant="destructive">Not filled</Badge>
+  order.status === "filled" ? <Badge variant="positive">Filled</Badge> : <Badge variant="destructive">Rejected</Badge>
 
 const cashText = (o: OrderView) => `${(o.cashDeltaPaise ?? 0) < 0 ? "paid" : "received"} ${formatPaise(Math.abs(o.cashDeltaPaise ?? 0))}`
 
@@ -73,7 +73,7 @@ export function ActivityScreen({ layout }: { layout: "table" | "list" }) {
             <span>{time.format(new Date(o.acceptedAt))}</span>
             {o.status === "filled" ? (
               <span>
-                {formatPrice(o.averagePrice ?? 0)} avg — {cashText(o)}
+                {formatPrice(o.averagePrice ?? 0)} avg · {cashText(o)}
               </span>
             ) : (
               <span className="text-right">{o.rejectMessage}</span>

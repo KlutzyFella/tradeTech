@@ -263,6 +263,8 @@ export interface MonitorTrade {
   readonly averagePrice: number | null
   readonly valuePaise: number | null
   readonly rejectMessage: string | null
+  /** Machine reason for a rejection (engine RejectReason), so the host can be shown a short label. */
+  readonly rejectReason: string | null
   /** A margin close-out made by the server, not the team. */
   readonly forced: boolean
   readonly acceptedAt: string

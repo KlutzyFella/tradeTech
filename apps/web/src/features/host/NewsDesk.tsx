@@ -95,7 +95,7 @@ export function NewsDesk({ room }: { room: HostRoomView }) {
         </div>
         {kind === "mechanical" && (
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-sm font-medium">Price move per stock (%). Private — teams never see these.</legend>
+            <legend className="mb-1 text-sm font-medium">Price move per stock (%). Private: teams never see these.</legend>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {room.stocks.map((s) => (
                 <label key={s.id} className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-1.5 text-sm">

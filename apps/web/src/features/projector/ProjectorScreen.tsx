@@ -82,7 +82,10 @@ function ProjectorHeader({ data, fetchedAt }: { data: ProjectorView; fetchedAt: 
           <p className="text-[2.2vh] text-muted-foreground">
             {round.kind === "practice" ? "Practice round" : "Round"} {round.sequence}
           </p>
-          <p aria-label="Time left in round" className={cn("figures font-heading text-[10vh] leading-none font-semibold tracking-tight", lowTime && "text-brand-text")}>
+          <p
+            aria-label="Time left in round"
+            className={cn("figures font-heading text-[10vh] leading-none font-semibold tracking-tight", lowTime && "text-brand-text")}
+          >
             {round.status === "paused" ? "Paused" : round.status === "pending" ? "Soon" : formatClock(remaining ?? 0)}
           </p>
         </div>
@@ -113,7 +116,9 @@ function Leaderboard({ data }: { data: ProjectorView }) {
         >
           {board.entries.map((e) => (
             <li key={`${e.rank}-${e.name}`} className="figures flex min-h-0 items-center gap-[1vw]">
-              <span className={cn("w-[2.5vw] font-heading text-[3.4vh] font-semibold", e.rank === 1 ? "text-brand-text" : "text-muted-foreground")}>{e.rank}</span>
+              <span className={cn("w-[2.5vw] font-heading text-[3.4vh] font-semibold", e.rank === 1 ? "text-brand-text" : "text-muted-foreground")}>
+                {e.rank}
+              </span>
               <span className="min-w-0 flex-1 truncate text-[3vh] font-medium">{e.name}</span>
               <span className="text-[2.8vh]">{formatPaiseWhole(e.liquidationValuePaise)}</span>
             </li>
@@ -186,7 +191,7 @@ function NewsBar({ data }: { data: ProjectorView }) {
       aria-live="polite"
       className={cn(
         "flex items-stretch gap-[1.5vw] rounded-xl border px-[1.6vw] py-[1.6vh] transition-colors duration-700",
-        fresh ? "border-brand bg-brand/20" : "border-border bg-surface",
+        fresh ? "border-brand bg-brand/20" : "border-border bg-surface"
       )}
     >
       <h2 id="pj-news" className="sr-only">

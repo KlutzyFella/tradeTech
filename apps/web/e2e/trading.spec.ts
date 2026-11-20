@@ -20,7 +20,8 @@ test("a team signs in, buys a stock, and sees it in its portfolio and activity",
   await page.getByRole("button", { name: "Sign in" }).click()
 
   await expect(page.getByRole("heading", { name: team.name })).toBeVisible()
-  await expect(page.getByText("Practice round — results don’t count")).toBeVisible()
+  // Phones get a short form that never truncates; laptops the full sentence.
+  await expect(page.getByText(testInfo.project.name === "phone" ? "Practice · not scored" : "Practice round: results don't count")).toBeVisible()
 
   await page.getByRole("button", { name: /^OILCO/ }).click()
   await page.getByLabel("Shares").fill("1000")
@@ -46,7 +47,7 @@ test("an order the team cannot make is explained before it is sent", async ({ pa
 
   await page.getByRole("button", { name: /^OILCO/ }).click()
   await page.getByLabel("Shares").fill("50000")
-  await expect(page.locator("#order-estimate").getByText(/One order may move the price at most 2%/)).toBeVisible()
+  await expect(page.locator("#order-estimate").getByText(/Too big for one order: it would move the price more than 2%\. Up to [\d,]+ shares fit now\./)).toBeVisible()
   await expect(page.getByRole("button", { name: "Buy 50,000 OILCO" })).toBeDisabled()
 
   // The 2% cap allows ~10,388 shares here (₹10.4L) — more than the team can afford.

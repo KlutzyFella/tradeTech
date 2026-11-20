@@ -39,7 +39,7 @@ const GROUPS: readonly { title: string; fields: readonly RuleField[] }[] = [
         key: "maxOrderMove",
         label: "Max price move per order",
         unit: "percent",
-        hint: "Bigger orders are refused with the largest size that fits.",
+        hint: "Bigger orders are rejected with the largest size that fits.",
       },
       {
         key: "maxPositionFraction",
@@ -97,7 +97,7 @@ const GROUPS: readonly { title: string; fields: readonly RuleField[] }[] = [
         key: "minOrderIntervalMs",
         label: "Time between a team's orders",
         unit: "seconds",
-        hint: "Stops click-spam.",
+        hint: "Minimum gap between one team's orders.",
       },
     ],
   },
@@ -146,7 +146,7 @@ export function RulesPanel({ room }: { room: HostRoomView }) {
         <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-4">
           {GROUPS.map((group) => (
             <fieldset key={group.title} disabled={!editable} className="flex flex-col gap-3">
-              <legend className="mb-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">{group.title}</legend>
+              <legend className="mb-2 text-xs font-medium text-muted-foreground">{group.title}</legend>
               {group.fields.map((f) => (
                 <div key={f.key} className="flex flex-col gap-1">
                   <Label htmlFor={`rule-${f.key}`}>{f.label}</Label>

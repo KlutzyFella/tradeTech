@@ -31,7 +31,7 @@ export function LoginScreen() {
         <div className="flex items-center gap-4 lg:flex-col lg:items-start lg:gap-10">
           <BrandLockup className="w-20 sm:w-24 lg:w-44" />
           <div className="flex flex-col gap-2 lg:gap-4">
-            <h1 className="text-2xl font-semibold leading-tight tracking-tight sm:text-3xl lg:text-5xl">
+            <h1 className="text-2xl leading-tight font-semibold tracking-tight sm:text-3xl lg:text-5xl">
               Trade the news.
               <br />
               Beat the room.
@@ -52,9 +52,7 @@ export function LoginScreen() {
           <div className="flex flex-col gap-2">
             <h2 className="text-2xl font-semibold tracking-tight">{mode === "team" ? "Join your room" : "Host sign-in"}</h2>
             <p className="text-sm text-muted-foreground">
-              {mode === "team"
-                ? "Use the room code, team login and password from your host."
-                : "Sign in to set up and run your events."}
+              {mode === "team" ? "Use the room code, team login and password from your host." : "Sign in to set up and run your events."}
             </p>
           </div>
           <div role="group" aria-label="Who is signing in" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
@@ -65,8 +63,8 @@ export function LoginScreen() {
                 aria-pressed={mode === m}
                 onClick={() => setMode(m)}
                 className={cn(
-                  "h-9 rounded-md text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                  mode === m ? "bg-background text-foreground shadow-sm ring-1 ring-foreground/25" : "text-muted-foreground hover:text-foreground",
+                  "h-9 rounded-md text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  mode === m ? "bg-background text-foreground shadow-sm ring-1 ring-foreground/25" : "text-muted-foreground hover:text-foreground"
                 )}
               >
                 {m === "team" ? "Team sign-in" : "Host sign-in"}
@@ -88,15 +86,7 @@ function useLogin(path: string, body: () => unknown) {
   })
 }
 
-function Field(props: {
-  id: string
-  label: string
-  value: string
-  onChange: (v: string) => void
-  type?: string
-  autoComplete?: string
-  className?: string
-}) {
+function Field(props: { id: string; label: string; value: string; onChange: (v: string) => void; type?: string; autoComplete?: string; className?: string }) {
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={props.id}>{props.label}</Label>

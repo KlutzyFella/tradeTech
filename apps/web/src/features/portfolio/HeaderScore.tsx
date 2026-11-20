@@ -1,8 +1,9 @@
-import { formatPaiseWhole, formatSignedPaise, trend } from "@/lib/format"
+import { SCORE_DEFINITION } from "@/features/rules/rules-copy"
+import { formatPaiseWhole, formatSignedPaiseWhole, trend } from "@/lib/format"
 import { usePortfolio } from "@/lib/queries"
 import { cn } from "@/lib/utils"
 
-const SCORE_HINT = "Your score: what you would have if you closed every position now, after price impact, spread and fees."
+const SCORE_HINT = SCORE_DEFINITION
 
 /**
  * The team's score, change since the start and spending money, always in view.
@@ -19,7 +20,7 @@ export function HeaderScore({ layout }: { layout: "inline" | "strip" }) {
       className={cn("figures text-xs font-medium", tone === "gain" && "text-gain", tone === "loss" && "text-loss", tone === "flat" && "text-muted-foreground")}
     >
       {tone === "gain" ? "▲ " : tone === "loss" ? "▼ " : ""}
-      {formatSignedPaise(change)}
+      {formatSignedPaiseWhole(change)}
     </span>
   )
 
@@ -32,7 +33,9 @@ export function HeaderScore({ layout }: { layout: "inline" | "strip" }) {
           <dd>{changeText}</dd>
         </div>
         <div className="flex items-baseline gap-2">
-          <dt className="text-xs text-muted-foreground">Cash</dt>
+          <dt className="text-xs text-muted-foreground" title="Available cash: what you can spend now">
+            Available
+          </dt>
           <dd className="font-medium">{formatPaiseWhole(p.availableCashPaise)}</dd>
         </div>
       </dl>
@@ -41,14 +44,14 @@ export function HeaderScore({ layout }: { layout: "inline" | "strip" }) {
   return (
     <dl className="figures flex items-end gap-5 leading-none">
       <div className="flex flex-col items-end gap-1" title={SCORE_HINT}>
-        <dt className="text-[0.65rem] tracking-wide text-muted-foreground">Score</dt>
+        <dt className="text-xs text-muted-foreground">Score</dt>
         <dd className="flex items-baseline gap-2">
           <span className="font-heading text-xl font-semibold">{formatPaiseWhole(p.liquidationValuePaise)}</span>
           {changeText}
         </dd>
       </div>
       <div className="flex flex-col items-end gap-1">
-        <dt className="text-[0.65rem] tracking-wide text-muted-foreground">Available cash</dt>
+        <dt className="text-xs text-muted-foreground">Available cash</dt>
         <dd className="font-heading text-xl font-semibold">{formatPaiseWhole(p.availableCashPaise)}</dd>
       </div>
     </dl>

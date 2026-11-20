@@ -36,7 +36,7 @@ export function NewsStory({ item, density, isNew, isLatest, now }: NewsStoryProp
         <time dateTime={item.publishedAt} title={clock.format(new Date(item.publishedAt))}>
           {timeAgo(item.publishedAt, now)}
         </time>
-        {item.sourceLabel && <span>— {item.sourceLabel}</span>}
+        {item.sourceLabel && <span>· {item.sourceLabel}</span>}
         {aboutHoldings.length > 0 && (
           <span className="rounded-sm bg-warning/15 px-1.5 py-px font-medium text-warning-text">You hold {aboutHoldings.map((s) => s.ticker).join(", ")}</span>
         )}

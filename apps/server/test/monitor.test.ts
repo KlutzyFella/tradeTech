@@ -30,6 +30,7 @@ describe('host live monitor', () => {
       ['Team 1', 'DEEP', 'filled'],
     ])
     expect(view.trades[0].rejectMessage).toBeTruthy()
+    expect(view.trades[0].rejectReason).toBe('wrong_intent')
     expect(view.trades[1]).toMatchObject({ intent: 'buy', quantity: 100, forced: false })
     expect(view.trades[1].valuePaise).toBeGreaterThan(1_000_000)
     expect(view.lastMinute).toMatchObject({ filled: 1, rejected: 1 })

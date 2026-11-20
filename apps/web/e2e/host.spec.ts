@@ -39,7 +39,7 @@ test("a host sets up and runs a round; a team sees the clock and the news move p
   await host.getByRole("button", { name: "Open practice" }).click()
   await host.getByRole("button", { name: "New practice round" }).click()
   await host.getByRole("button", { name: "Start round" }).click()
-  await expect(host.getByText(/Practice round 1 — running/)).toBeVisible()
+  await expect(host.getByText(/Practice round 1 · Running/)).toBeVisible()
 
   const teamContext = await browser.newContext()
   await rulesAlreadyRead(teamContext)
@@ -49,7 +49,7 @@ test("a host sets up and runs a round; a team sees the clock and the news move p
   await team.getByLabel("Team login").fill("bulls")
   await team.getByLabel("Password").fill("bulls-password")
   await team.getByRole("button", { name: "Sign in" }).click()
-  await expect(team.getByLabel("Time left in round")).toHaveText(/^(19|20):\d\d$/)
+  await expect(team.getByLabel("Time left in round")).toHaveText(/^(19|20):\d\d\s?(left)?$/)
   await expect(team.getByRole("button", { name: /^OILCO/ })).toContainText("₹100.00")
 
   await host.getByRole("button", { name: "News" }).click()

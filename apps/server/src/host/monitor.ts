@@ -70,6 +70,7 @@ export async function monitorView(db: PrismaClient, room: Room, countConnections
     averagePrice: o.avgPrice,
     valuePaise: o.costPaise === null ? null : Math.abs(Number(o.costPaise)),
     rejectMessage: o.rejectMessage,
+    rejectReason: o.rejectReason,
     forced: o.requestHash === FORCED_FILL_HASH,
     acceptedAt: o.acceptedAt.toISOString(),
   }))

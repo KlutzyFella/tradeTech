@@ -161,7 +161,7 @@ function ListRow({ stock, held, onSelect }: RowProps) {
         </span>
         <span className="truncate text-sm text-muted-foreground">
           {stock.name}
-          {position && ` — ${position}`}
+          {position && ` · ${position}`}
         </span>
       </span>
       <span className="flex flex-col items-end gap-0.5">

@@ -42,7 +42,8 @@ test("the ticket says when trading is paused, still estimates, fixes an oversize
   const header = page.getByRole("banner")
   await expect(header).toContainText("Score")
   await expect(header).toContainText("₹9,99,970")
-  await expect(header).toContainText("-₹30.02")
+  // Whole rupees with a true minus, like the score beside it.
+  await expect(header).toContainText("−₹30")
   await expect(header).toContainText("₹9,89,985")
   await page.getByRole("button", { name: /^AIRCO/ }).click()
   const status = page.locator("#trading-gate")
@@ -68,7 +69,7 @@ test("the ticket says when trading is paused, still estimates, fixes an oversize
 
   // Selling more than is held: the ticket says so and offers the fix.
   await page.getByLabel("Shares").fill("500")
-  await expect(page.locator("#order-estimate").getByText("You hold 100 shares; sell at most 100, then short separately.")).toBeVisible()
+  await expect(page.locator("#order-estimate").getByText("You hold 100 shares. Sell 100 or fewer.")).toBeVisible()
   await expect(page.getByRole("button", { name: "Use 100" })).toBeVisible()
   await page.getByRole("button", { name: "Sell all 100" }).click()
   await expect(page.getByLabel("Shares")).toHaveValue("100")

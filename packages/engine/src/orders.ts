@@ -2,6 +2,7 @@ import { executionCost, executionNotional, impactCoefficient, midAfter } from '.
 import { settleToPaise } from './money.ts'
 import { portfolioMetrics } from './portfolio.ts'
 import type { RiskRules } from './rules.ts'
+import { count, inr, pct, times } from './text.ts'
 import type { Positions, Quotes, StockQuote } from './valuation.ts'
 
 export type OrderIntent = 'buy' | 'sell' | 'short' | 'cover'
@@ -84,23 +85,23 @@ function checkIntent(ticket: OrderTicket, held: number, stock: StockTradingState
   const n = ticket.quantity
   switch (ticket.intent) {
     case 'buy':
-      return held < 0 ? reject('wrong_intent', 'You are short this stock — use Cover to buy it back.') : null
+      return held < 0 ? reject('wrong_intent', 'You are short this stock. Use Cover to buy it back.') : null
     case 'sell':
-      if (held <= 0) return reject('wrong_intent', 'You hold no shares to sell — use Short to open a short.')
-      return n > held ? reject('crosses_zero', `You hold ${held} shares; sell at most ${held}, then short separately.`, held) : null
+      if (held <= 0) return reject('wrong_intent', 'You hold no shares to sell. To bet on a fall, use Short.')
+      return n > held ? reject('crosses_zero', `You hold ${count(held)} shares. Sell ${count(held)} or fewer.`, held) : null
     case 'short':
-      if (held > 0) return reject('wrong_intent', 'You hold this stock — sell it before opening a short.')
+      if (held > 0) return reject('wrong_intent', 'You hold this stock. Sell it before you short it.')
       if (!stock.shortable) return reject('not_shortable', 'This stock cannot be shorted.')
       return n > stock.borrowAvailable
         ? reject(
             'insufficient_borrow',
-            `Only ${stock.borrowAvailable} shares are available to borrow.`,
+            `Only ${count(stock.borrowAvailable)} shares are left to borrow.`,
             stock.borrowAvailable > 0 ? stock.borrowAvailable : undefined,
           )
         : null
     case 'cover':
-      if (held >= 0) return reject('wrong_intent', 'You have no short position to cover.')
-      return n > -held ? reject('crosses_zero', `You are short ${-held}; cover at most ${-held}, then buy separately.`, -held) : null
+      if (held >= 0) return reject('wrong_intent', 'You have no short to cover.')
+      return n > -held ? reject('crosses_zero', `You are short ${count(-held)} shares. Cover ${count(-held)} or fewer.`, -held) : null
   }
 }
 
@@ -117,7 +118,7 @@ function checkPriceLimits(x: number, quote: StockQuote, ctx: OrderContext): Orde
   if (Math.abs(x) > maxForOrder) {
     return reject(
       'order_too_large',
-      `One order may move the price at most ${ctx.rules.maxOrderMove * 100}%. Maximum now: ${maxForOrder} shares.`,
+      `Too big for one order: it would move the price more than ${pct(ctx.rules.maxOrderMove)}. Up to ${count(maxForOrder)} shares fit now.`,
       maxForOrder,
     )
   }
@@ -125,7 +126,7 @@ function checkPriceLimits(x: number, quote: StockQuote, ctx: OrderContext): Orde
   const bandRoom = up ? Math.log(bandEdge / quote.mid) : Math.log(quote.mid / bandEdge)
   const maxForBand = bandRoom > 0 ? maxQuantityForLogMove(quote, bandRoom) : 0
   if (Math.abs(x) > maxForBand) {
-    return reject('band', `This order would take the price outside today’s band. Maximum now: ${maxForBand} shares.`, maxForBand)
+    return reject('band', `This would push the price outside this round's band (${inr(ctx.stock.bandLow)}–${inr(ctx.stock.bandHigh)}). Up to ${count(maxForBand)} shares fit now.`, maxForBand)
   }
   return null
 }
@@ -135,15 +136,15 @@ function checkOpeningLimits(ctx: OrderContext, cashAfter: number, positionsAfter
   const { equity } = metrics
   if (metrics.availableCash < 0) return reject('insufficient_cash', 'Not enough available cash for this order.')
   if (metrics.shortNotional > ctx.rules.maxShortFraction * equity) {
-    return reject('short_limit', `Total shorts may not exceed ${ctx.rules.maxShortFraction * 100}% of equity.`)
+    return reject('short_limit', `Your shorts would pass ${pct(ctx.rules.maxShortFraction)} of your equity.`)
   }
   const held = positionsAfter.get(ctx.stock.id) ?? 0
   const quote = quotesAfter.get(ctx.stock.id)
   if (quote && Math.abs(held) * quote.mid > ctx.rules.maxPositionFraction * equity) {
-    return reject('position_limit', `One stock may not exceed ${ctx.rules.maxPositionFraction * 100}% of equity.`)
+    return reject('position_limit', `This stock would pass ${pct(ctx.rules.maxPositionFraction)} of your equity.`)
   }
   if (metrics.grossExposure > ctx.rules.maxGrossExposure * equity) {
-    return reject('gross_exposure', `Total exposure may not exceed ${ctx.rules.maxGrossExposure * 100}% of equity.`)
+    return reject('gross_exposure', `Everything you hold would pass ${times(ctx.rules.maxGrossExposure)} your equity.`)
   }
   return null
 }
@@ -164,7 +165,7 @@ export function evaluateOrder(ctx: OrderContext, ticket: OrderTicket): OrderDeci
   if (ticket.stockId !== ctx.stock.id) throw new Error('ticket stock does not match trading state')
   const quote = ctx.quotes.get(ticket.stockId)
   if (!quote) throw new Error(`no quote for ${ticket.stockId}`)
-  if (ctx.stock.halted) return reject('halted', 'Trading in this stock is halted.')
+  if (ctx.stock.halted) return reject('halted', 'This stock is halted. Trading resumes when the host reopens it.')
 
   const held = ctx.positions.get(ticket.stockId) ?? 0
   const intentError = checkIntent(ticket, held, ctx.stock)
@@ -180,7 +181,7 @@ export function evaluateOrder(ctx: OrderContext, ticket: OrderTicket): OrderDeci
   if (ticket.limitPrice !== undefined) {
     const breached = x > 0 ? averagePrice > ticket.limitPrice : averagePrice < ticket.limitPrice
     if (breached) {
-      return reject('price_protection', `Average price ₹${averagePrice.toFixed(2)} is beyond your limit ₹${ticket.limitPrice}.`)
+      return reject('price_protection', `Average ${inr(averagePrice)} would be ${x > 0 ? 'above your max' : 'below your min'} ${inr(ticket.limitPrice)}.`)
     }
   }
 

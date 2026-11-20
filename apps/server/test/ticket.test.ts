@@ -55,3 +55,12 @@ describe('order ticket preview', () => {
     expect(p.json().error.code).toBe('market_closed')
   })
 })
+
+describe('server refusal wording', () => {
+  it('states the configured order interval', async () => {
+    const { stocks, teams } = await setupRoom(app, { rules: { minOrderIntervalMs: 2000 } })
+    await app.inject({ method: 'POST', url: '/api/orders', cookies: teams[0]!, payload: order(stocks.DEEP!, 'buy', 10) })
+    const again = await app.inject({ method: 'POST', url: '/api/orders', cookies: teams[0]!, payload: order(stocks.DEEP!, 'buy', 10) })
+    expect(again.json().error).toMatchObject({ code: 'rate_limited', message: 'One order every 2 seconds. Try again in a moment.' })
+  })
+})

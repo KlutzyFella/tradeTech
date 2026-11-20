@@ -45,7 +45,10 @@ async function evaluate(tx: Tx, ref: TeamRef, ticket: OrderTicketInput, mode: 'p
     if (!running) throw new AppError(409, 'market_closed', 'Trading opens when the host starts the round.')
   }
   const team = await tx.team.findUniqueOrThrow({ where: { id: ref.teamId } })
-  if (team.status !== 'active') throw new AppError(403, 'team_inactive', `This team is ${team.status}.`)
+  if (team.status !== 'active') {
+    const message = team.status === 'disqualified' ? 'Your team has been disqualified.' : "Your team can't trade right now. Ask the host."
+    throw new AppError(403, 'team_inactive', message)
+  }
 
   const stocks = await tx.stock.findMany({ where: { roomId: ref.roomId } })
   const stock = stocks.find((s) => s.id.toString() === ticket.stockId)
@@ -77,7 +80,9 @@ async function enforceRateLimit(tx: Tx, ref: TeamRef, minIntervalMs: number): Pr
     select: { acceptedAt: true },
   })
   if (last && Date.now() - last.acceptedAt.getTime() < minIntervalMs) {
-    throw new AppError(429, 'rate_limited', 'One order per second, please — try again in a moment.')
+    const seconds = +(minIntervalMs / 1000).toFixed(1)
+    const gap = seconds === 1 ? 'second' : `${seconds} seconds`
+    throw new AppError(429, 'rate_limited', `One order every ${gap}. Try again in a moment.`)
   }
 }
 

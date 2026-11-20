@@ -1,6 +1,9 @@
 import type { EventRulesView } from "@tradetech/contracts"
 import { formatPaiseWhole } from "@/lib/format"
 
+/** The one sentence that defines the score, used wherever the score is explained. */
+export const SCORE_DEFINITION = "Your score is the cash you'd have if you closed every position now, after price impact, spread and fees."
+
 export interface RulesSection {
   readonly title: string
   readonly points: readonly string[]
@@ -26,9 +29,9 @@ export function describeRules({ startingCashPaise, rules: r }: EventRulesView): 
       title: "How you're scored",
       points: [
         `Every team starts with ${formatPaiseWhole(startingCashPaise)} in cash.`,
-        "Your score is your liquidation value: the cash you would end up with if you sold everything you own and bought back everything you're short, right now, through the market.",
+        `${SCORE_DEFINITION} (This is called liquidation value.)`,
         "Selling a big position pushes the price down as it fills, so a huge holding in a thinly traded stock is worth less than its price times its shares. Spread and fees count too.",
-        "The highest liquidation value when trading closes wins.",
+        "The highest score when trading closes wins.",
       ],
     },
     {
@@ -36,7 +39,7 @@ export function describeRules({ startingCashPaise, rules: r }: EventRulesView): 
       points: [
         `You buy slightly above the market price and sell slightly below it: ${plainPercent(r.halfSpread)} each side, plus a ${plainPercent(r.fee)} fee on every fill.`,
         "Big orders move the price against you while they fill. The order ticket shows your average price and total before you confirm.",
-        `One order can move a price by at most ${plainPercent(r.maxOrderMove)}. Larger orders are refused with the biggest size that fits.`,
+        `One order can move a price by at most ${plainPercent(r.maxOrderMove)}. Larger orders are rejected with the biggest size that fits.`,
         ...(r.minOrderIntervalMs > 0
           ? [r.minOrderIntervalMs === 1000 ? "You can place one order per second." : `You can place one order every ${plainSeconds(r.minOrderIntervalMs)}.`]
           : []),
@@ -53,7 +56,7 @@ export function describeRules({ startingCashPaise, rules: r }: EventRulesView): 
     {
       title: "Limits",
       points: [
-        "Equity means your cash plus your positions at market price.",
+        "Equity means your cash plus your positions at market price. It is not your score.",
         `At most ${plainPercent(r.maxPositionFraction)} of your equity in any one stock.`,
         `Shorts at most ${plainPercent(r.maxShortFraction)} of your equity in total.`,
         `Everything you hold, long and short together, at most ${times(r.maxGrossExposure)} your equity.`,
@@ -71,7 +74,7 @@ export function describeRules({ startingCashPaise, rules: r }: EventRulesView): 
       points: [
         "News reaches every team at the same moment.",
         ...(r.newsPauseMs > 0 ? [`Stocks moved by news pause for ${plainSeconds(r.newsPauseMs)} so nobody can trade before the price updates.`] : []),
-        "Each stock has a price band, shown on its order ticket. Trades that would cross it are refused, and news that crosses it halts the stock until the host reopens it.",
+        "Each stock has a price band, shown on its order ticket. Trades that would cross it are rejected, and news that crosses it halts the stock until the host reopens it.",
       ],
     },
     {

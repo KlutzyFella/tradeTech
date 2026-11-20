@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { formatClock, useCountdown } from "@/lib/countdown"
 import { PriceChange } from "@/components/price-change"
-import { formatPrice } from "@/lib/format"
+import { formatPrice, formatShares } from "@/lib/format"
 import { useHostAction } from "@/lib/host-queries"
 import { cn } from "@/lib/utils"
 import { HaltControl } from "./HaltControl"
@@ -41,12 +41,13 @@ const PHASE_ACTIONS: Record<
   paused: [{ to: "live", label: "Resume event" }],
   closed: [],
 }
+const ROUND_STATUS_WORDS = { pending: "Not started", running: "Running", paused: "Paused", ended: "Ended" } as const
 const PHASE_COPY: Record<RoomStatus, string> = {
-  draft: "Setting up — teams can sign in but not trade.",
-  practice: "Practice — results don’t count and can be reset.",
-  live: "Live — trades count towards the final score.",
+  draft: "Setting up: teams can sign in but not trade.",
+  practice: "Practice: results don't count and can be reset.",
+  live: "Live: trades count towards the final score.",
   paused: "Paused.",
-  closed: "Closed — trading has ended.",
+  closed: "Closed: trading has ended.",
 }
 
 export function ControlPanel({ room, fetchedAt }: { room: HostRoomView; fetchedAt: number }) {
@@ -113,7 +114,7 @@ function RoundControls({ room, fetchedAt }: { room: HostRoomView; fetchedAt: num
             {formatClock(remaining ?? 0)}
           </p>
           <p className="text-sm text-muted-foreground">
-            {round.kind === "practice" ? "Practice" : "Scored"} round {round.sequence} — {round.status}
+            {round.kind === "practice" ? "Practice" : "Scored"} round {round.sequence} · {ROUND_STATUS_WORDS[round.status]}
           </p>
         </div>
       ) : (
@@ -173,7 +174,7 @@ function StockMonitor({ room }: { room: HostRoomView }) {
                 {stock.halted && <Badge variant="destructive">{stock.haltReason === "band" ? "Halted: band" : "Halted"}</Badge>}
               </span>
               <span className="figures text-sm text-muted-foreground">
-                Band {formatPrice(stock.bandLow)} to {formatPrice(stock.bandHigh)}, {stock.borrowUsed} of {stock.borrowPool} lent
+                Band {formatPrice(stock.bandLow)} to {formatPrice(stock.bandHigh)} · {formatShares(stock.borrowUsed)} of {formatShares(stock.borrowPool)} lent
               </span>
             </span>
             <span className="figures flex flex-col items-end">

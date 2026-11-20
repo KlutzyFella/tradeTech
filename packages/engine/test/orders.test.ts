@@ -238,3 +238,41 @@ describe('one-click fixes and cost breakdown for the order ticket', () => {
     expect(Number(sell.cashDeltaPaise) / 100).toBeCloseTo(proceeds - sell.spreadCost - sell.feeCost, 1)
   })
 })
+
+describe('refusal messages: plain, specific, grouped numbers', () => {
+  const msg = (over: Partial<OrderContext>, ticket: Parameters<typeof evaluateOrder>[1]) => {
+    const d = evaluateOrder(context(over), ticket)
+    if (d.ok) throw new Error('expected a refusal')
+    return d.message
+  }
+  const holding = (q: number) => ({ positions: new Map([['THIN', q]]) })
+
+  it('explains intent mistakes and points at the right order type', () => {
+    expect(msg(holding(-10), { stockId: 'THIN', intent: 'buy', quantity: 1 })).toBe('You are short this stock. Use Cover to buy it back.')
+    expect(msg({}, { stockId: 'THIN', intent: 'sell', quantity: 1 })).toBe('You hold no shares to sell. To bet on a fall, use Short.')
+    expect(msg(holding(1500), { stockId: 'THIN', intent: 'sell', quantity: 2000 })).toBe('You hold 1,500 shares. Sell 1,500 or fewer.')
+    expect(msg(holding(10), { stockId: 'THIN', intent: 'short', quantity: 1 })).toBe('You hold this stock. Sell it before you short it.')
+    expect(msg({}, { stockId: 'THIN', intent: 'cover', quantity: 1 })).toBe('You have no short to cover.')
+    expect(msg(holding(-1200), { stockId: 'THIN', intent: 'cover', quantity: 2000 })).toBe('You are short 1,200 shares. Cover 1,200 or fewer.')
+    expect(msg({ stock: tradable('THIN', { borrowAvailable: 1300 }) }, { stockId: 'THIN', intent: 'short', quantity: 2000 })).toBe(
+      'Only 1,300 shares are left to borrow.',
+    )
+  })
+
+  it('names the limit with its real value and the size that fits', () => {
+    expect(msg({}, { stockId: 'THIN', intent: 'buy', quantity: 5000 })).toBe(
+      'Too big for one order: it would move the price more than 2%. Up to 1,980 shares fit now.',
+    )
+    expect(msg({ stock: tradable('THIN', { bandLow: 80, bandHigh: 101 }) }, { stockId: 'THIN', intent: 'buy', quantity: 1500 })).toMatch(
+      /^This would push the price outside this round's band \(₹80\.00–₹101\.00\)\. Up to [\d,]+ shares fit now\.$/,
+    )
+    expect(msg({ rules: { ...DEFAULT_RISK_RULES, maxShortFraction: 0.07 }, stock: tradable('A') }, { stockId: 'A', intent: 'short', quantity: 1000 })).toBe(
+      'Your shorts would pass 7% of your equity.',
+    )
+    expect(msg({}, { stockId: 'THIN', intent: 'buy', quantity: 1, limitPrice: 99 })).toMatch(/^Average ₹100\.\d\d would be above your max ₹99\.00\.$/)
+    expect(msg(holding(10), { stockId: 'THIN', intent: 'sell', quantity: 1, limitPrice: 101 })).toMatch(/^Average ₹99\.\d\d would be below your min ₹101\.00\.$/)
+    expect(msg({ stock: tradable('THIN', { halted: true }) }, { stockId: 'THIN', intent: 'buy', quantity: 1 })).toBe(
+      'This stock is halted. Trading resumes when the host reopens it.',
+    )
+  })
+})

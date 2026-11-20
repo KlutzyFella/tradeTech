@@ -1,6 +1,6 @@
 import type { HostStandingsView } from "@tradetech/contracts"
 import { Button } from "@/components/ui/button"
-import { formatPaiseWhole, formatSignedPaise, trend } from "@/lib/format"
+import { formatPaiseWhole, formatSignedPaiseWhole, trend } from "@/lib/format"
 import { hostKeys, useHostAction } from "@/lib/host-queries"
 import { useQuery } from "@tanstack/react-query"
 import { api } from "@/lib/api"
@@ -34,7 +34,7 @@ export function Standings({ roomId, startingCashPaise }: { roomId: string; start
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h2 className="text-lg font-semibold">{final ? "Final results" : "Live standings"}</h2>
           <p className="text-sm text-muted-foreground">
-            {final && frozenAt ? `Frozen ${frozenTime.format(new Date(frozenAt))}` : "By liquidation value, updating every 2 seconds"}
+            {final && frozenAt ? `Frozen ${frozenTime.format(new Date(frozenAt))}` : "By score (liquidation value), updating every 2 seconds"}
           </p>
         </div>
         {entries.length === 0 ? (
@@ -54,7 +54,7 @@ export function Standings({ roomId, startingCashPaise }: { roomId: string; start
                     <span>{formatPaiseWhole(entry.liquidationValuePaise)}</span>
                     <span className={cn("text-sm", trend(result) === "gain" && "text-gain", trend(result) === "loss" && "text-loss")}>
                       {result > 0 ? "▲ " : result < 0 ? "▼ " : ""}
-                      {formatSignedPaise(result)}
+                      {formatSignedPaiseWhole(result)}
                     </span>
                   </span>
                 </li>

@@ -33,11 +33,19 @@ const TABS: readonly { id: Tab; label: string }[] = [
 ]
 
 const STATUS_COPY: Record<RoomStatus, string> = {
-  draft: "Trading hasn’t opened yet",
-  practice: "Practice round — results don’t count",
-  live: "Live — trades count",
+  draft: "Trading hasn't opened yet",
+  practice: "Practice round: results don't count",
+  live: "Live: trades count",
   paused: "Paused by the host",
   closed: "Trading has closed",
+}
+/** Phone headers are narrow: short forms that never truncate the part that matters. */
+const STATUS_COPY_SHORT: Record<RoomStatus, string> = {
+  draft: "Not open yet",
+  practice: "Practice · not scored",
+  live: "Live · scored",
+  paused: "Paused by host",
+  closed: "Trading closed",
 }
 
 export function TeamShell({ me }: { me: Extract<Me, { kind: "team" }> }) {
@@ -251,8 +259,8 @@ function TeamHeader({ me, status, round, fetchedAt, connected, stale, desktop, b
 
   const statusLine = (
     <>
-      {status ? STATUS_COPY[status] : "Connecting…"}
-      {round?.status === "ended" && status !== "closed" && " — round over, waiting for the next one"}
+      {status ? (desktop ? STATUS_COPY : STATUS_COPY_SHORT)[status] : "Connecting…"}
+      {round?.status === "ended" && status !== "closed" && (desktop ? " · round over, waiting for the next one" : " · round over")}
     </>
   )
 
@@ -270,7 +278,7 @@ function TeamHeader({ me, status, round, fetchedAt, connected, stale, desktop, b
         {desktop && <HeaderScore layout="inline" />}
         {showClock && (
           <div className="flex flex-col items-end leading-none">
-            <span className="text-[0.65rem] tracking-wide text-muted-foreground max-lg:hidden">
+            <span className="text-xs text-muted-foreground max-lg:hidden">
               {round.kind === "practice" ? "Practice" : "Round"} {round.sequence}
             </span>
             <p
@@ -279,6 +287,7 @@ function TeamHeader({ me, status, round, fetchedAt, connected, stale, desktop, b
               className={cn("figures font-heading text-xl font-semibold lg:text-2xl", lowTime && "text-brand-text")}
             >
               {round.status === "paused" ? "Paused" : round.status === "pending" ? "Starting soon" : formatClock(remaining ?? 0)}
+              {!desktop && round.status === "running" && <span className="ml-1 font-sans text-xs font-normal text-muted-foreground">left</span>}
             </p>
           </div>
         )}
