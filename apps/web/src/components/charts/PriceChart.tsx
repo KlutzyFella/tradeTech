@@ -52,9 +52,7 @@ export function PriceChart({ points, markers = [], title, height = 160 }: PriceC
     const bottom = PAD.top + innerH
     const area = `${line}L${xy.at(-1)![0].toFixed(1)},${bottom}L${xy[0]![0].toFixed(1)},${bottom}Z`
     const ticks = niceTicks(lo, hi, 3, 0.01).map((v) => ({ v, y: y(v) }))
-    const marks = markers
-      .map((m) => ({ ...m, x: x(new Date(m.t).getTime()) }))
-      .filter((m) => m.x >= PAD.left - 0.5 && m.x <= PAD.left + innerW + 0.5)
+    const marks = markers.map((m) => ({ ...m, x: x(new Date(m.t).getTime()) })).filter((m) => m.x >= PAD.left - 0.5 && m.x <= PAD.left + innerW + 0.5)
     return { times, mids, xy, line, area, ticks, marks, bottom, t0, t1, innerW }
   }, [points, markers, width, height])
 
@@ -86,8 +84,7 @@ export function PriceChart({ points, markers = [], title, height = 160 }: PriceC
   }
 
   const activePoint = active !== null && geo ? { x: geo.xy[active]![0], y: geo.xy[active]![1], p: points[active]! } : null
-  const nearMarker =
-    activePoint && geo ? geo.marks.find((m) => Math.abs(m.x - activePoint.x) <= Math.max(6, geo.innerW / geo.xy.length)) : undefined
+  const nearMarker = activePoint && geo ? geo.marks.find((m) => Math.abs(m.x - activePoint.x) <= Math.max(6, geo.innerW / geo.xy.length)) : undefined
 
   return (
     <figure className="relative flex flex-col gap-1" aria-describedby={descId}>
@@ -119,8 +116,22 @@ export function PriceChart({ points, markers = [], title, height = 160 }: PriceC
             ))}
             {geo.marks.map((m) => (
               <g key={`${m.t}-${m.label}`} aria-hidden>
-                <line x1={m.x} x2={m.x} y1={PAD.top} y2={geo.bottom} strokeWidth={1} className={m.emphasis ? "stroke-brand-text/60" : "stroke-muted-foreground/30"} />
-                <rect x={m.x - 3} y={geo.bottom - 3} width={6} height={6} transform={`rotate(45 ${m.x} ${geo.bottom})`} className={m.emphasis ? "fill-brand-text" : "fill-muted-foreground"} />
+                <line
+                  x1={m.x}
+                  x2={m.x}
+                  y1={PAD.top}
+                  y2={geo.bottom}
+                  strokeWidth={1}
+                  className={m.emphasis ? "stroke-brand-text/60" : "stroke-muted-foreground/30"}
+                />
+                <rect
+                  x={m.x - 3}
+                  y={geo.bottom - 3}
+                  width={6}
+                  height={6}
+                  transform={`rotate(45 ${m.x} ${geo.bottom})`}
+                  className={m.emphasis ? "fill-brand-text" : "fill-muted-foreground"}
+                />
               </g>
             ))}
             <path d={geo.area} className={up ? "fill-gain" : "fill-loss"} fillOpacity={0.1} />
@@ -199,7 +210,15 @@ export function Sparkline({ values, className }: { values: readonly number[]; cl
   const up = values.at(-1)! >= values[0]!
   return (
     <svg aria-hidden viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className={cn("block w-full", className)} style={{ height: H }}>
-      <path d={d} fill="none" strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" className="stroke-muted-foreground" />
+      <path
+        d={d}
+        fill="none"
+        strokeWidth={1.75}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        vectorEffect="non-scaling-stroke"
+        className="stroke-muted-foreground"
+      />
       <circle cx={pts.at(-1)![0]} cy={pts.at(-1)![1]} r={2.75} className={up ? "fill-gain" : "fill-loss"} />
     </svg>
   )

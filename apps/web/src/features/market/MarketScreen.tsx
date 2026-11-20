@@ -58,6 +58,19 @@ export function MarketScreen({ onSelect, selectedId, layout }: MarketScreenProps
     )
   }
 
+  // Sector headings only help when sectors hold several stocks; one heading per stock just pushes the list down.
+  if (![...bySector.values()].some((stocks) => stocks.length > 1)) {
+    return (
+      <ul className="divide-y divide-border border-y border-border bg-surface pb-px">
+        {market.data.stocks.map((stock) => (
+          <li key={stock.id}>
+            <ListRow stock={stock} held={held.get(stock.id) ?? 0} onSelect={onSelect} showSector />
+          </li>
+        ))}
+      </ul>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-5 pb-4">
       {[...bySector].map(([sector, stocks]) => (
@@ -145,7 +158,7 @@ function TableRow({ stock, held, selected, onSelect }: RowProps & { selected: bo
   )
 }
 
-function ListRow({ stock, held, onSelect }: RowProps) {
+function ListRow({ stock, held, onSelect, showSector = false }: RowProps & { showSector?: boolean }) {
   const position = heldLabel(held)
   return (
     <button
@@ -161,8 +174,10 @@ function ListRow({ stock, held, onSelect }: RowProps) {
         </span>
         <span className="truncate text-sm text-muted-foreground">
           {stock.name}
-          {position && ` · ${position}`}
+          {showSector && ` · ${stock.sector}`}
         </span>
+        {/* Holdings on their own line, in gain/loss colour, so a team sees at a glance which stocks the news hits. */}
+        {position && <span className={cn("figures text-sm font-medium", held > 0 ? "text-gain" : "text-loss")}>{position}</span>}
       </span>
       <span className="flex flex-col items-end gap-0.5">
         <Price value={stock.mid} className="-mr-1" />

@@ -70,7 +70,7 @@ function MentionChips({ stocks, onSelect, size }: { stocks: readonly StockView[]
             aria-label={`Trade ${stock.ticker}, ${formatPrice(stock.mid)}, ${stock.change >= 0 ? "up" : "down"} ${Math.abs(stock.change * 100).toFixed(2)}% today`}
             className={cn(
               "figures inline-flex items-center gap-1.5 rounded-md border border-border bg-background font-medium transition-colors outline-none hover:border-foreground/40 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
-              size === "md" ? "h-8 px-2.5 text-sm" : "h-7 px-2 text-xs"
+              size === "md" ? "h-8 px-2.5 text-sm max-lg:h-11" : "h-7 px-2 text-xs max-lg:h-11 max-lg:px-3"
             )}
           >
             <span translate="no" className="font-heading font-semibold tracking-wide">

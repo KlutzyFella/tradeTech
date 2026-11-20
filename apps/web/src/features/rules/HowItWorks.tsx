@@ -48,6 +48,7 @@ export function HowItWorks({ teamId }: { teamId: string }) {
       <Button
         variant="ghost"
         size="icon"
+        className="max-lg:size-11"
         aria-label="How it works"
         title="How it works"
         onClick={(e) => {

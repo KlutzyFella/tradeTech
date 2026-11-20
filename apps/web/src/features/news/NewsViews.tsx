@@ -214,7 +214,7 @@ export function BreakingNewsStrip() {
                 selectStock(s)
                 dismissBreaking()
               }}
-              className="figures inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-xs font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+              className="figures inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-xs font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring max-lg:h-11 max-lg:px-3 max-lg:text-sm"
               aria-label={`Trade ${s.ticker} at ${formatPrice(s.mid)}`}
             >
               <span translate="no" className="font-heading font-semibold">
@@ -225,6 +225,7 @@ export function BreakingNewsStrip() {
           ))}
           <Button
             size="sm"
+            className="max-lg:h-11 max-lg:px-4"
             onClick={() => {
               openNewsTab()
               dismissBreaking()
@@ -232,7 +233,7 @@ export function BreakingNewsStrip() {
           >
             Read
           </Button>
-          <Button variant="ghost" size="icon-sm" aria-label="Dismiss breaking news" onClick={dismissBreaking}>
+          <Button variant="ghost" size="icon-sm" className="max-lg:size-11" aria-label="Dismiss breaking news" onClick={dismissBreaking}>
             <XIcon />
           </Button>
         </div>

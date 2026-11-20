@@ -299,7 +299,18 @@ function TeamHeader({ me, status, round, fetchedAt, connected, stale, desktop, b
         <div className="flex items-center gap-1">
           <HowItWorks teamId={me.teamId} />
           <ThemeToggle />
-          <Button variant="ghost" size="icon" aria-label="Sign out" title="Sign out" onClick={() => logout.mutate()}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="max-lg:size-11"
+            aria-label="Sign out"
+            title="Sign out"
+            onClick={() => {
+              // A slip next to the theme button mid-round would cost a team its seat until it signs in again.
+              const running = round?.status === "running"
+              if (!running || window.confirm("Sign out while the round is running? You'll need the room code and password to get back in.")) logout.mutate()
+            }}
+          >
             <LogOutIcon />
           </Button>
         </div>

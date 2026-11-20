@@ -1,4 +1,4 @@
-import type { PortfolioView } from "@tradetech/contracts"
+import type { PortfolioView, PositionView } from "@tradetech/contracts"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatPaise, formatPaiseWhole, formatPrice, formatShares, formatSignedPaise, formatSignedPaiseWhole, trend } from "@/lib/format"
 import { usePortfolio, useStandings } from "@/lib/queries"
@@ -68,6 +68,9 @@ export function DeskSummary() {
   )
 }
 
+/** Average price paid (or received, for a short) per share, from the ledger's cost basis. Display only. */
+const avgCost = (pos: PositionView): number => Math.abs(pos.costBasisPaise) / Math.abs(pos.quantity) / 100
+
 function ScoreHero({ p, compact = false }: { p: PortfolioView; compact?: boolean }) {
   const result = p.liquidationValuePaise - p.startingCashPaise
   return (
@@ -123,7 +126,7 @@ function Positions({ p, wide }: { p: PortfolioView; wide: boolean }) {
           <table className="figures w-full text-sm">
             <thead className="border-b border-border text-xs text-muted-foreground">
               <tr>
-                {["Stock", "Position", "Price", "Market value", "Unrealised", "Realised"].map((h, i) => (
+                {["Stock", "Position", "Avg cost", "Price now", "Market value", "Unrealised", "Realised"].map((h, i) => (
                   <th key={h} scope="col" className={cn("px-4 py-2.5 font-medium", i === 0 ? "text-left" : "text-right")}>
                     {h}
                   </th>
@@ -139,6 +142,7 @@ function Positions({ p, wide }: { p: PortfolioView; wide: boolean }) {
                   <td className={cn("px-4 py-3 text-right", pos.quantity > 0 ? "text-gain" : "text-loss")}>
                     {pos.quantity > 0 ? "Long" : "Short"} {formatShares(Math.abs(pos.quantity))}
                   </td>
+                  <td className="px-4 py-3 text-right">{formatPrice(avgCost(pos))}</td>
                   <td className="px-4 py-3 text-right">{formatPrice(pos.mid)}</td>
                   <td className="px-4 py-3 text-right">{formatPaise(pos.marketValuePaise)}</td>
                   <td className={cn("px-4 py-3 text-right font-medium", toneClass(pos.unrealizedPnlPaise))}>
@@ -158,7 +162,7 @@ function Positions({ p, wide }: { p: PortfolioView; wide: boolean }) {
               <span className="flex flex-col">
                 <span className="font-heading font-semibold tracking-wide">{pos.ticker}</span>
                 <span className="text-sm text-muted-foreground">
-                  {pos.quantity > 0 ? "Long" : "Short"} {formatShares(Math.abs(pos.quantity))} at {formatPrice(pos.mid)}
+                  {pos.quantity > 0 ? "Long" : "Short"} {formatShares(Math.abs(pos.quantity))} · avg {formatPrice(avgCost(pos))} · now {formatPrice(pos.mid)}
                 </span>
               </span>
               <span className="flex flex-col items-end">

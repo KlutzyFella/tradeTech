@@ -11,14 +11,15 @@ import { formatClock, useCountdown } from "@/lib/countdown"
 import { formatPaiseWhole, formatPrice } from "@/lib/format"
 import { useFlash } from "@/lib/use-flash"
 import { timeAgo, useNow } from "@/lib/use-now"
+import { StockStateBadge } from "@/components/stock-state-badge"
 import { cn } from "@/lib/utils"
 
 const POLL_MS = 2000
 
 const STATUS_LINE: Record<RoomStatus, string> = {
   draft: "Getting ready",
-  practice: "Practice round — results don’t count",
-  live: "Live — trades count",
+  practice: "Practice round: results don't count",
+  live: "Live: trades count",
   paused: "Paused",
   closed: "Trading has closed",
 }
@@ -74,7 +75,7 @@ function ProjectorHeader({ data, fetchedAt }: { data: ProjectorView; fetchedAt: 
         <h1 className="truncate text-[4.2vh] leading-tight font-semibold tracking-tight">{data.name}</h1>
         <p className={cn("text-[2.4vh]", data.status === "live" ? "text-brand-text" : "text-muted-foreground")}>
           {STATUS_LINE[data.status]}
-          {round?.status === "ended" && data.status !== "closed" && " — round over"}
+          {round?.status === "ended" && data.status !== "closed" && " · round over"}
         </p>
       </div>
       {round && round.status !== "ended" && (
@@ -99,7 +100,7 @@ function Leaderboard({ data }: { data: ProjectorView }) {
   return (
     <section aria-labelledby="pj-board" className="flex min-h-0 flex-col rounded-xl border border-border bg-surface px-[1.6vw] py-[2vh]">
       <h2 id="pj-board" className="text-[3vh] font-semibold">
-        {board?.final ? "Final results" : "Leaderboard"}
+        {board?.final ? "Final results" : "Leaderboard"} <span className="text-[2.2vh] font-normal text-muted-foreground">by score</span>
       </h2>
       {!board ? (
         <div className="flex flex-1 flex-col justify-center gap-[1.5vh]">
@@ -154,17 +155,15 @@ function Tile({ stock }: { stock: ProjectorView["stocks"][number] }) {
         <span translate="no" className="font-heading text-[2.9vh] leading-tight font-semibold tracking-wide">
           {stock.ticker}
         </span>
-        <span className="truncate text-[1.7vh] text-muted-foreground">{stock.name}</span>
+        <span className="truncate text-[2.6vh] text-muted-foreground">{stock.name}</span>
       </div>
       <div className="min-w-0 flex-1">
         <Sparkline values={stock.spark} className="h-[5vh]!" />
       </div>
       <div className="flex w-[30%] flex-col items-end">
         <span className="figures font-heading text-[3vh] leading-tight font-semibold">{formatPrice(stock.mid)}</span>
-        {stock.halted ? (
-          <span className="text-[1.9vh] font-semibold text-loss">Halted</span>
-        ) : stock.pausedUntil ? (
-          <span className="text-[1.9vh] font-semibold text-warning">News pause</span>
+        {stock.halted || stock.pausedUntil ? (
+          <StockStateBadge stock={stock} className="h-auto px-[0.7vw] py-[0.3vh] text-[2.2vh]" />
         ) : (
           <PriceChange value={stock.change} className="text-[2vh]" />
         )}
@@ -198,18 +197,23 @@ function NewsBar({ data }: { data: ProjectorView }) {
         Latest news
       </h2>
       <div className="flex min-w-0 flex-1 flex-col justify-center">
-        <p className="flex items-center gap-[0.8vw] text-[1.9vh] text-muted-foreground">
-          <span className="rounded-sm bg-brand px-[0.5vw] py-[0.2vh] font-heading font-semibold text-brand-foreground">{fresh ? "Breaking" : "Latest"}</span>
+        <p className="flex items-center gap-[0.8vw] text-[2.4vh] text-muted-foreground">
+          <span
+            className={cn("rounded-sm px-[0.5vw] py-[0.2vh] font-heading font-semibold", fresh ? "bg-brand text-brand-foreground" : "bg-muted text-foreground")}
+          >
+            {fresh ? "Breaking" : "Latest"}
+          </span>
           {timeAgo(latest.publishedAt, now)}
-          {latest.sourceLabel && ` — ${latest.sourceLabel}`}
+          {latest.sourceLabel && ` · ${latest.sourceLabel}`}
         </p>
         <p className="mt-[0.6vh] truncate font-heading text-[3.8vh] leading-tight font-semibold">{latest.headline}</p>
       </div>
       {earlier.length > 0 && (
         <ul className="hidden w-[32%] flex-col justify-center gap-[0.6vh] border-l border-border pl-[1.5vw] lg:flex">
           {earlier.slice(0, 2).map((n) => (
-            <li key={n.id} className="truncate text-[1.9vh] text-muted-foreground">
-              <span className="figures">{timeAgo(n.publishedAt, now)}</span> — {n.headline}
+            <li key={n.id} className="grid grid-cols-[7ch_minmax(0,1fr)] gap-[0.6vw] text-[2.2vh] text-muted-foreground">
+              <span className="figures">{timeAgo(n.publishedAt, now)}</span>
+              <span className="line-clamp-2 text-foreground/85">{n.headline}</span>
             </li>
           ))}
         </ul>
@@ -226,10 +230,12 @@ function Footer({ data }: { data: ProjectorView }) {
     return () => document.removeEventListener("fullscreenchange", update)
   }, [])
   return (
-    <footer className="flex items-center justify-between gap-4 text-[1.9vh] text-muted-foreground">
+    <footer className="flex items-center justify-between gap-4 text-[3vh] text-foreground">
       <p>
         Join at <span className="font-medium text-foreground">{window.location.host}</span> with room code{" "}
-        <span className="figures rounded-sm bg-muted px-[0.5vw] py-[0.2vh] font-heading font-semibold tracking-[0.2em] text-foreground">{data.code}</span>
+        <span className="figures rounded-md bg-muted px-[0.8vw] py-[0.3vh] font-heading text-[4.4vh] font-semibold tracking-[0.2em] text-foreground">
+          {data.code}
+        </span>
       </p>
       {!fullscreen && (
         <button
