@@ -211,8 +211,8 @@ function NewsBar({ data }: { data: ProjectorView }) {
       {earlier.length > 0 && (
         <ul className="hidden w-[32%] flex-col justify-center gap-[0.6vh] border-l border-border pl-[1.5vw] lg:flex">
           {earlier.slice(0, 2).map((n) => (
-            <li key={n.id} className="grid grid-cols-[7ch_minmax(0,1fr)] gap-[0.6vw] text-[2.2vh] text-muted-foreground">
-              <span className="figures">{timeAgo(n.publishedAt, now)}</span>
+            <li key={n.id} className="grid grid-cols-[auto_minmax(0,1fr)] gap-[0.8vw] text-[2.2vh] text-muted-foreground">
+              <span className="figures whitespace-nowrap">{timeAgo(n.publishedAt, now)}</span>
               <span className="line-clamp-2 text-foreground/85">{n.headline}</span>
             </li>
           ))}
