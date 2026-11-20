@@ -69,9 +69,8 @@ test("the host edits rules and a stock while setting up, and trading fields lock
   await expect(page.getByText(/opens ₹120\.00/)).toBeVisible()
 
   await api(page.request, "POST", `/host/rooms/${event.id}/status`, { status: "practice" })
+  // A reload keeps the open event and tab (they live in the URL).
   await page.reload()
-  await page.getByRole("button", { name: new RegExp(event.name) }).click()
-  await page.getByRole("button", { name: "Setup" }).click()
   await page.getByRole("button", { name: "Edit OILCO" }).click()
   await expect(page.getByRole("dialog", { name: "Edit OILCO" }).getByLabel("Opening price (₹)")).toBeDisabled()
   await expect(page.getByRole("dialog", { name: "Edit OILCO" }).getByLabel("Liquidity depth (shares)")).toBeEnabled()
@@ -111,7 +110,7 @@ test("an event saved as a template creates the next event with its stocks, rules
 
   const code = `N${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 5)}`.toUpperCase()
   await page.getByLabel("Start from").selectOption({ label: templateName })
-  await expect(page.getByLabel("Starting cash per team (₹)")).toHaveValue("500000")
+  await expect(page.getByLabel("Starting cash (₹)")).toHaveValue("500000")
   await page.getByLabel("Event name").fill(`From template ${code}`)
   await page.getByLabel("Room code").fill(code)
   await page.getByRole("button", { name: "Create event" }).click()

@@ -11,7 +11,7 @@ import {
   SettingsIcon,
   TrophyIcon,
 } from "lucide-react"
-import { useState, type ComponentType } from "react"
+import type { ComponentType } from "react"
 import { BrandMark, ProductLockup } from "@/components/brand/BrandLogo"
 import { SkipLink } from "@/components/skip-link"
 import { ThemeToggle } from "@/components/theme-toggle"
@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useHostMonitor, useHostRoom, useTemplateAction } from "@/lib/host-queries"
 import { SMALL_TABLET_QUERY, useMediaQuery } from "@/lib/use-media-query"
+import { setSearchParams, useSearchParam } from "@/lib/use-search-param"
 import { cn } from "@/lib/utils"
 import { ControlPanel } from "./ControlPanel"
 import { MarginAlertStrip, useMarginToasts } from "./MarginAlerts"
@@ -44,7 +45,9 @@ const TABS: readonly {
 ]
 
 export function HostApp({ me }: { me: Extract<Me, { kind: "host" }> }) {
-  const [roomId, setRoomId] = useState<string | null>(null)
+  // The open event and tab live in the URL: a reload mid-round comes back here, and Back returns to the list.
+  const roomId = useSearchParam("room")
+  const setRoomId = (id: string | null) => setSearchParams({ room: id, tab: null }, "push")
   const roomy = useMediaQuery(SMALL_TABLET_QUERY)
   const queryClient = useQueryClient()
   const logout = useMutation({
@@ -89,7 +92,9 @@ export function HostApp({ me }: { me: Extract<Me, { kind: "host" }> }) {
 }
 
 function RoomConsole({ roomId }: { roomId: string }) {
-  const [tab, setTab] = useState<Tab>("control")
+  const tabParam = useSearchParam("tab")
+  const tab: Tab = TABS.some((t) => t.id === tabParam) ? (tabParam as Tab) : "control"
+  const setTab = (next: Tab) => setSearchParams({ tab: next === "control" ? null : next })
   const room = useHostRoom(roomId)
   const monitor = useHostMonitor(roomId)
   const alerts = marginAlertCount(monitor.data)
@@ -98,8 +103,8 @@ function RoomConsole({ roomId }: { roomId: string }) {
   if (room.isError) return <p className="text-sm text-destructive">{room.error.message}</p>
   const data = room.data
   return (
-    <div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] xl:gap-8">
-      <aside className="flex flex-col gap-5 lg:sticky lg:top-[4.75rem] lg:self-start">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] xl:gap-8">
+      <aside className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-[4.75rem] lg:self-start">
         <EventIdentity room={data} />
         <nav aria-label="Console sections" className="flex gap-1 overflow-x-auto border-b border-border lg:flex-col lg:border-b-0">
           {TABS.map((t) => {

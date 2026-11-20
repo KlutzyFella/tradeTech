@@ -10,6 +10,7 @@ export const ROOM_STATUS_LABEL: Record<RoomStatus, string> = {
 }
 
 export function RoomStatusBadge({ status }: { status: RoomStatus }) {
-  const variant = status === "live" ? "live" : status === "practice" ? "warning" : status === "closed" ? "outline" : "secondary"
+  // Amber only for the state that needs attention (paused); practice is routine.
+  const variant = status === "live" ? "live" : status === "paused" ? "warning" : status === "closed" ? "outline" : "secondary"
   return <Badge variant={variant}>{ROOM_STATUS_LABEL[status]}</Badge>
 }

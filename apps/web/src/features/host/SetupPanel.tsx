@@ -182,12 +182,12 @@ function Teams({ room, locked }: { room: HostRoomView; locked: boolean }) {
       <h2 className="text-lg font-semibold">Teams ({room.teams.length})</h2>
       <ul className="divide-y divide-border border-y border-border text-sm">
         {room.teams.map((t) => (
-          <li key={t.id} className="figures flex justify-between gap-3 py-2">
+          <li key={t.id} className="figures flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
             <span>
               <span className="font-medium">{t.name}</span> signs in as {t.loginName}
               {t.status !== "active" && <span className="text-destructive"> ({t.status})</span>}
             </span>
-            <span className="flex items-center gap-2">
+            <span className="flex flex-wrap items-center gap-2">
               <span className="text-muted-foreground">{formatPaise(t.cashPaise)} cash</span>
               <Button
                 size="sm"
