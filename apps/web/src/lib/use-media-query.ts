@@ -9,9 +9,12 @@ export function useMediaQuery(query: string): boolean {
       return () => list.removeEventListener("change", onChange)
     },
     () => window.matchMedia(query).matches,
-    () => false,
+    () => false
   )
 }
+
+/** Wide phones in landscape and small tablets (Tailwind `sm`): room for the full product lockup in the host header. */
+export const SMALL_TABLET_QUERY = "(min-width: 640px)"
 
 /** Laptop and up (Tailwind `lg`): multi-pane trading desk instead of the phone layout. */
 export const DESKTOP_QUERY = "(min-width: 1024px)"

@@ -111,6 +111,7 @@ function TableRow({ stock, held, selected, onSelect }: RowProps & { selected: bo
     <button
       type="button"
       aria-pressed={selected}
+      data-stock-row={stock.id}
       onClick={() => onSelect(stock)}
       className={cn(
         "grid w-full items-center gap-4 px-4 py-3 text-left transition-colors outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
@@ -149,6 +150,7 @@ function ListRow({ stock, held, onSelect }: RowProps) {
   return (
     <button
       type="button"
+      data-stock-row={stock.id}
       onClick={() => onSelect(stock)}
       className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:bg-muted"
     >

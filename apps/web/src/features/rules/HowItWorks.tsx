@@ -1,5 +1,5 @@
 import { CircleHelpIcon } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { useEventRules } from "@/lib/queries"
@@ -35,6 +35,8 @@ export function HowItWorks({ teamId }: { teamId: string }) {
   // The shell remounts for a different team, so reading once at mount is enough.
   const [open, setOpen] = useState(() => !hasSeen(teamId))
   const [view, setView] = useState<View>("quick")
+  // Where focus goes when the sheet closes: the ? button if it opened the sheet, else the page's main content.
+  const opener = useRef<HTMLElement | null>(null)
   const desktop = useMediaQuery(DESKTOP_QUERY)
   const change = (next: boolean) => {
     setOpen(next)
@@ -48,7 +50,8 @@ export function HowItWorks({ teamId }: { teamId: string }) {
         size="icon"
         aria-label="How it works"
         title="How it works"
-        onClick={() => {
+        onClick={(e) => {
+          opener.current = e.currentTarget
           setView("full")
           change(true)
         }}
@@ -56,7 +59,11 @@ export function HowItWorks({ teamId }: { teamId: string }) {
         <CircleHelpIcon />
       </Button>
       <Sheet open={open} onOpenChange={change}>
-        <SheetContent side={desktop ? "right" : "bottom"} className="max-h-[90dvh] overflow-y-auto overscroll-contain bg-surface data-[side=right]:sm:max-w-lg">
+        <SheetContent
+          side={desktop ? "right" : "bottom"}
+          finalFocus={() => opener.current ?? document.getElementById("main")}
+          className="overflow-y-auto overscroll-contain bg-surface data-[side=bottom]:max-h-[90dvh] data-[side=right]:sm:max-w-lg"
+        >
           {open &&
             (view === "quick" ? (
               <QuickStart device={desktop ? "desktop" : "phone"} onDone={() => change(false)} onAllRules={() => setView("full")} />

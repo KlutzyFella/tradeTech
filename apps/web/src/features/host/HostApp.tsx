@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
 import { useHostMonitor, useHostRoom, useTemplateAction } from "@/lib/host-queries"
+import { SMALL_TABLET_QUERY, useMediaQuery } from "@/lib/use-media-query"
 import { cn } from "@/lib/utils"
 import { ControlPanel } from "./ControlPanel"
 import { marginAlertCount, MonitorPanel } from "./MonitorPanel"
@@ -43,6 +44,7 @@ const TABS: readonly {
 
 export function HostApp({ me }: { me: Extract<Me, { kind: "host" }> }) {
   const [roomId, setRoomId] = useState<string | null>(null)
+  const roomy = useMediaQuery(SMALL_TABLET_QUERY)
   const queryClient = useQueryClient()
   const logout = useMutation({
     mutationFn: () => api.post("/auth/logout"),
@@ -53,13 +55,16 @@ export function HostApp({ me }: { me: Extract<Me, { kind: "host" }> }) {
       <SkipLink />
       <header className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur">
         <div className="mx-auto flex w-full max-w-[1920px] items-center gap-4 px-4 py-2.5 lg:px-6">
-          <ProductLockup className="max-sm:hidden" />
-          <BrandMark className="h-6 sm:hidden" />
+          {roomy ? <ProductLockup /> : <BrandMark className="h-6" />}
           <div className="min-w-0 flex-1 border-l border-border pl-4">
             <h1 className="truncate text-base leading-tight font-semibold">
-              <span className="max-sm:sr-only">TradeTech </span>
-              <span className="sm:hidden">Host console</span>
-              <span className="max-sm:hidden">host console</span>
+              {roomy ? (
+                "TradeTech host console"
+              ) : (
+                <>
+                  <span className="sr-only">TradeTech </span>Host console
+                </>
+              )}
             </h1>
             <p className="truncate text-xs text-muted-foreground max-sm:hidden">{me.email}</p>
           </div>

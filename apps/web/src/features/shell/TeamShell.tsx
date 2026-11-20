@@ -1,7 +1,7 @@
 import type { Me, RoomStatus, RoundView, StockView } from "@tradetech/contracts"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { LogOutIcon } from "lucide-react"
-import { useCallback, useMemo, useState, type ReactNode } from "react"
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react"
 import { BrandMark, ProductLockup } from "@/components/brand/BrandLogo"
 import { SkipLink } from "@/components/skip-link"
 import { ThemeToggle } from "@/components/theme-toggle"
@@ -74,6 +74,7 @@ interface TeamLayoutProps {
 
 function TeamLayout({ me, tab, setTab, selected, setSelected }: TeamLayoutProps) {
   const desktop = useMediaQuery(DESKTOP_QUERY)
+  const ticketRef = useRef<HTMLElement>(null)
   const canShowBeside = useMediaQuery(BESIDE_NEWS_QUERY)
   const wide = useMediaQuery(WIDE_DESK_QUERY)
   const veryWide = useMediaQuery(VERY_WIDE_QUERY)
@@ -148,6 +149,13 @@ function TeamLayout({ me, tab, setTab, selected, setSelected }: TeamLayoutProps)
     )
   }
 
+  // After a fill closes the docked ticket, a keyboard user goes back to the stock's row, not to the top of the page.
+  const closeDockedTicket = (stockId: string) => {
+    const hadFocus = ticketRef.current?.contains(document.activeElement) ?? false
+    setSelected(null)
+    if (hadFocus) requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-stock-row="${stockId}"]`)?.focus())
+  }
+
   if (desktop) {
     return (
       <div className="flex min-h-svh flex-col">
@@ -174,15 +182,13 @@ function TeamLayout({ me, tab, setTab, selected, setSelected }: TeamLayoutProps)
           </main>
           <aside aria-label="Trading" className="flex min-w-0 flex-col gap-5">
             <div className="flex flex-col gap-5 lg:sticky lg:top-[5.25rem]">
-              <section aria-label="Order ticket" className="rounded-lg border border-border bg-surface">
+              <section ref={ticketRef} aria-label="Order ticket" className="rounded-lg border border-border bg-surface">
                 {liveSelected ? (
-                  <OrderSlip key={liveSelected.id} stock={liveSelected} onDone={() => setSelected(null)} />
+                  <OrderSlip key={liveSelected.id} stock={liveSelected} onDone={() => closeDockedTicket(liveSelected.id)} />
                 ) : (
                   <div className="flex flex-col items-start gap-2 px-5 py-8">
                     <p className="font-heading text-lg font-semibold">Order ticket</p>
-                    <p className="text-sm text-muted-foreground">
-                      Pick a stock from the market, or tap a stock under a news story, to see its price impact and place an order.
-                    </p>
+                    <p className="text-sm text-muted-foreground">Choose a stock in the market or under a news story to see its price and place an order.</p>
                   </div>
                 )}
               </section>
@@ -250,12 +256,7 @@ function TeamHeader({ me, status, round, fetchedAt, connected, stale, desktop, b
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur">
       <div className="mx-auto flex w-full max-w-[1920px] items-center gap-3 px-4 py-2.5 lg:gap-5 lg:px-5 2xl:px-8">
-        <span className="lg:hidden">
-          <BrandMark className="h-6" />
-        </span>
-        <span className="max-lg:hidden">
-          <ProductLockup />
-        </span>
+        {desktop ? <ProductLockup /> : <BrandMark className="h-6" />}
         <div className="flex min-w-0 flex-1 flex-col lg:flex-row lg:items-center lg:gap-3">
           <h1 className="truncate text-base font-semibold lg:text-lg">{me.teamName}</h1>
           <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground lg:text-sm">

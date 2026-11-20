@@ -127,6 +127,11 @@ export function OrderSlip({ stock, onDone }: OrderSlipProps) {
   // One calm announcement of why the order can't go: the trading state first, then a refusal.
   const announcement = !gate.open ? gate.message : refused ? refused.message : ""
 
+  // On the laptop desk, choosing a stock goes straight to Shares: pick, type, Enter. Never on phones (it would pop the keyboard).
+  useEffect(() => {
+    if (desktop) document.getElementById("quantity")?.focus({ preventScroll: true })
+  }, [desktop])
+
   const submit = () => {
     if (!blocked) place.mutate({ ticket, requestId })
   }
@@ -186,10 +191,10 @@ export function OrderSlip({ stock, onDone }: OrderSlipProps) {
       <div className={cn("flex flex-col gap-5 px-5 pt-4", desktop ? "pb-6" : "pb-0")}>
         <header className="flex flex-wrap items-start justify-between gap-3 pr-8 lg:pr-0">
           <div className="min-w-0">
-            <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-wide">
-              {stock.ticker}
-              <StockStateBadge stock={stock} className="font-sans tracking-normal" />
-            </h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-2xl font-semibold tracking-wide">{stock.ticker}</h2>
+              <StockStateBadge stock={stock} />
+            </div>
             <p className="truncate text-sm text-muted-foreground">
               {stock.name}, {stock.sector}
             </p>
