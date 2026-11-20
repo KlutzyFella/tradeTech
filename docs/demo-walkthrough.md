@@ -77,7 +77,7 @@ Use **exactly** the email of the host account you already created. The seed atta
 The demo seed leaves two practice stories as drafts in the News desk: a rumour planned for minute 3 and its confirmation for minute 6.
 
 - [ ] **Host:** News → on "Oil producers said to weigh supply cuts" (information only), click **Schedule for minute 3**. On "Confirmed: producers cut output, crude jumps", click **Schedule for minute 6**. (Or **Publish now** on each, to go faster.)
-- [ ] **At minute 3, phones and laptops:** a red **Breaking** strip shows the rumour. On laptops it also appears in the news column beside the market, and the **News** tab gets an unread count. Prices don't jump: teams decide for themselves whether to buy OILCO or short AIRCO.
+- [ ] **At minute 3, phones and laptops:** a **Breaking** strip shows the rumour. On laptops it also appears in the news column beside the market, and the **News** tab gets an unread count. Prices don't jump: teams decide for themselves whether to buy OILCO or short AIRCO.
   *Talking point:* information-only news tests judgement. Nothing moves until teams trade.
 - [ ] **At minute 6:** the confirmation breaks with **OILCO** and **AIRCO** chips. OILCO jumps about 6% and AIRCO falls about 5%, and both show "Trading reopens in a few seconds" for about 3 seconds, so nobody can trade on the stale price. Teams that acted on the rumour see it in their **Score** in the header.
 - [ ] **Phone A:** tap **OILCO** in the strip. The order ticket opens on OILCO straight from the story.
@@ -85,7 +85,7 @@ The demo seed leaves two practice stories as drafts in the News desk: a rumour p
   *Talking point:* the percentages are private. Teams see the headline and the market's reaction, never the numbers the host typed.
 - [ ] **Host:** a price-moving news item, SOLAR `30` → **Publish now**.
   SOLAR jumps beyond its ±20% band and halts automatically. The phones show **Halted**, and the host's Control tab shows "Halted: band".
-- [ ] **Host:** Control → SOLAR → **Reopen**, then confirm re-centring the band. Trading resumes from the new price.
+- [ ] **Host:** Control → **Reopen SOLAR**. A dialog shows the price against the band. Choose **Re-centre band and reopen**; **Cancel** leaves it halted. Trading resumes from the new price.
 
 ### Part 4: Round control
 
@@ -123,9 +123,9 @@ The demo seed leaves two practice stories as drafts in the News desk: a rumour p
 
 These checks run on every code change and were measured on the production build:
 
-- **80 rule tests** on the market maths. They include the worked example from the design document, to the paisa: a ₹1,00,652.43 purchase closing at ₹1,08,378.99.
-- **100 server tests** against a real database. They cover duplicate-order protection, two simultaneous orders never overspending one team's cash, short and cover reconciliation, news, halts, margin liquidation, the round clock, restarts, final scoring, and CSV exports.
-- **43 end-to-end browser tests** on a phone and a 1080p laptop. They cover the whole event lifecycle, editing and templates, the live monitor (including a real margin close-out), the rules explainer, and accessibility audits of every main screen.
+- **82 rule tests** on the market maths. They include the worked example from the design document, to the paisa: a ₹1,00,652.43 purchase closing at ₹1,08,378.99.
+- **102 server tests** against a real database. They cover duplicate-order protection, two simultaneous orders never overspending one team's cash, short and cover reconciliation, news, halts, margin liquidation, the round clock, restarts, final scoring, and CSV exports.
+- **50 end-to-end browser tests** on a phone and a 1080p laptop. They cover the whole event lifecycle, editing and templates, the live monitor (including a real margin close-out), the rules explainer, the order ticket while paused, a dropped live connection, keyboard trading, and accessibility audits of every main screen.
 - **Load test** with every team ordering every second, the maximum the rules allow:
   - 20 teams: 95% of orders confirmed within 113 ms, zero errors.
   - 60 teams: within 455 ms, zero errors.
