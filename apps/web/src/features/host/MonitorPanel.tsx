@@ -66,7 +66,7 @@ function Stat({ label, value, detail, tone }: { label: string; value: string; de
   return (
     <div className="flex flex-col gap-1 rounded-lg border border-border bg-surface px-4 py-3">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className={cn("figures font-heading text-2xl font-semibold", tone === "warning" && "text-warning")}>{value}</dd>
+      <dd className={cn("figures font-heading text-2xl font-semibold", tone === "warning" && "text-warning-text")}>{value}</dd>
       {detail && <dd className="text-xs text-muted-foreground">{detail}</dd>}
     </div>
   )
@@ -89,7 +89,7 @@ function Margin({ team }: { team: MonitorTeam }) {
     case "breach":
       return <span className="font-semibold text-destructive">Being liquidated{ratio}</span>
     case "watch":
-      return <span className="font-semibold text-warning">Near liquidation{ratio}</span>
+      return <span className="font-semibold text-warning-text">Near liquidation{ratio}</span>
     case "ok":
       return <span>Safe{ratio}</span>
     default:

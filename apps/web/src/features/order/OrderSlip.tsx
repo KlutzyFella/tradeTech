@@ -307,7 +307,7 @@ function GateNotice({ gate }: { gate: Extract<TradingGate, { open: false }> }) {
       className={cn(
         "rounded-md px-3 py-2 text-sm font-medium",
         gate.tone === "loss" && "bg-loss-tint text-loss",
-        gate.tone === "warning" && "bg-warning/15 text-warning",
+        gate.tone === "warning" && "bg-warning/15 text-warning-text",
         gate.tone === "info" && "bg-muted text-foreground"
       )}
     >

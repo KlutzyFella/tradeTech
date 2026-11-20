@@ -1,36 +1,46 @@
 /*
  * Brand primitives: EcoTech (first client).
  *
- * Sampled from the club logo: red #C12526 on charcoal #191919.
- * Contrast notes (WCAG 2.2):
- *   - brand red on charcoal is 2.98:1, so it is never used for text or thin
- *     indicators on dark backgrounds. Use --brand-red-lifted (5.3:1) instead.
- *   - white on brand red is 5.9:1, so filled buttons are safe.
+ * The club's own red (#C12526) lives only in its logo and wordmark images in
+ * the header. The interface uses a deep teal accent on blue-green slate, so
+ * red is never confused with losses. Losses keep a red of their own: that is
+ * market convention, and it is a data colour, not the brand.
+ *
+ * Contrast notes (WCAG 2.2), against the surfaces they sit on:
+ *   - white on --teal-600 is 4.7:1 and on --teal-700 is 6.2:1, so filled buttons are safe in both themes.
+ *   - --teal-300 text on the dark surface is 8.7:1; --teal-700 text on white is 6.6:1.
+ *   - --teal-300 (dark) and --teal-700 (light) also serve as focus rings (well over 3:1).
  *
  * To add a client, copy this file, change the values and the asset paths in
  * src/brand/index.ts, and import it from index.css instead of this one.
  */
 :root {
+  /* The club's logo colour. Kept for reference: interface code must not use it. */
   --brand-red: #c12526;
-  --brand-red-hover: #a51f20;
-  --brand-red-lifted: #f2595b;
-  --brand-charcoal: #191919;
 
-  /* Warm neutrals tuned to the logo's charcoal. */
-  --neutral-950: #111111;
-  --neutral-900: #191919;
-  --neutral-850: #1f1f1f;
-  --neutral-800: #262626;
-  --neutral-750: #2e2e2e;
-  --neutral-700: #3a3936;
-  --neutral-500: #6f6a64;
-  --neutral-400: #a39e98;
-  --neutral-200: #dad6d1;
-  --neutral-150: #e6e2dd;
-  --neutral-100: #edeae6;
-  --neutral-50: #f6f4f1;
+  /* Accent: deep teal, leaning blue so it never reads as the gain green. */
+  --teal-800: #0a5e66;
+  --teal-700: #0b6b74;
+  --teal-600: #0e7f89;
+  --teal-300: #5ccfd9;
 
+  /* Blue-green slate neutrals. */
+  --neutral-950: #0a1416;
+  --neutral-900: #0f1b1e;
+  --neutral-850: #142326;
+  --neutral-800: #1a2c30;
+  --neutral-750: #213539;
+  --neutral-700: #2c4549;
+  --neutral-500: #5f7a7e;
+  --neutral-400: #9ab0b3;
+  --neutral-200: #d3dfe0;
+  --neutral-150: #e2ebec;
+  --neutral-100: #edf3f3;
+  --neutral-50: #f4f8f8;
+
+  /* Market data colours. */
   --green-dark-bg: #3dd68c;
   --green-light-bg: #0e7a4b;
   --coral-dark-bg: #ff6b6b;
+  --red-light-bg: #c0353a;
 }

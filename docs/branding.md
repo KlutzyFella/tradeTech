@@ -12,7 +12,7 @@ TradeTech is the product. Each client (EcoTech first) supplies its own identity.
 2. **Colours:** copy `apps/web/src/brand/ecotech.css` to `<client>.css` and change the primitives. Keep the variable names. Check contrast before choosing roles:
    - text needs **4.5:1** against its background
    - icons, focus rings and thin indicators need **3:1**
-   - EcoTech's red is only 2.98:1 on charcoal, which is why it fills buttons but never colours text there. Text uses `--brand-red-lifted`.
+   - **EcoTech's colours:** the club's red appears only in its logo and wordmark images in the header. The interface uses a deep teal accent (`--teal-600` / `--teal-700` fills, `--teal-300` text on dark) on blue-green slate neutrals. In a trading app red means "down", so a red accent would make focused fields look like errors and good news look bad. Losses keep their own red (`--red-light-bg`, `--coral-dark-bg`), which is a data colour, not the brand.
 3. **Names and paths:** update the `brand` object in `src/brand/index.ts` (product name, client name, asset paths, tagline).
 4. **Wiring:** in `src/index.css`, import the new brand file instead of `ecotech.css`. Update `<title>`, `theme-color` and `public/favicon.svg` in `index.html`.
 
@@ -20,11 +20,11 @@ TradeTech is the product. Each client (EcoTech first) supplies its own identity.
 
 | Layer | Where | Examples |
 |---|---|---|
-| Brand primitives | `src/brand/<client>.css` | `--brand-red`, `--neutral-850` |
-| Semantic tokens (per theme) | `src/index.css` (`:root` light, `.dark` dark) | `--background`, `--primary`, `--gain`, `--loss`, `--brand-text` |
+| Brand primitives | `src/brand/<client>.css` | `--teal-600`, `--neutral-850` |
+| Semantic tokens (per theme) | `src/index.css` (`:root` light, `.dark` dark) | `--background`, `--primary`, `--gain`, `--loss`, `--brand-text`, `--warning-text`, `--destructive-text` |
 | Component tokens and variants | `src/index.css`, `components/ui/*` | Button `buy` / `sell`, Badge `live` / `positive` / `warning`, price flashes |
 
-Components use semantic tokens and variants only, never raw colours. Gains and losses always carry ▲/▼ and a sign, so meaning never depends on colour alone.
+Components use semantic tokens and variants only, never raw colours. Text on a tinted background uses the `*-text` tokens (`--warning-text`, `--destructive-text`), which are tuned to stay at 4.5:1 on their own tints. Input outlines (`--input`) reach 3:1. Gains and losses always carry ▲/▼ and a sign, so meaning never depends on colour alone.
 
 ## Layout by device
 

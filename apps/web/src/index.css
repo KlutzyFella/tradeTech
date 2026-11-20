@@ -27,6 +27,9 @@
     --color-surface: var(--surface);
     --color-surface-raised: var(--surface-raised);
     --color-warning: var(--warning);
+    --color-warning-text: var(--warning-text);
+    --color-destructive-text: var(--destructive-text);
+    --color-brand-hover: var(--brand-hover);
 
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
@@ -85,44 +88,50 @@
     --card-foreground: var(--neutral-900);
     --popover: #ffffff;
     --popover-foreground: var(--neutral-900);
-    --primary: var(--brand-red);
+    --primary: var(--teal-700);
     --primary-foreground: #ffffff;
     --secondary: var(--neutral-150);
     --secondary-foreground: var(--neutral-900);
     --muted: var(--neutral-150);
-    --muted-foreground: #5f5a55;
+    --muted-foreground: #4f6466;
     --accent: var(--neutral-150);
     --accent-foreground: var(--neutral-900);
-    --destructive: var(--brand-red);
+    --destructive: var(--red-light-bg);
+    /* Destructive text on its own 10–20% tint stays above 4.5:1. */
+    --destructive-text: #a32a2f;
     --border: var(--neutral-200);
-    --input: #c9c4be;
-    --ring: var(--brand-red);
+    /* Input outlines must reach 3:1 against white (WCAG 1.4.11). */
+    --input: #7a8e90;
+    --ring: var(--teal-700);
 
-    --brand: var(--brand-red);
+    --brand: var(--teal-700);
+    --brand-hover: var(--teal-800);
     --brand-foreground: #ffffff;
-    --brand-text: var(--brand-red);
+    --brand-text: var(--teal-700);
     --gain: var(--green-light-bg);
-    --loss: var(--brand-red);
+    --loss: var(--red-light-bg);
     --gain-tint: color-mix(in oklab, var(--green-light-bg) 12%, transparent);
-    --loss-tint: color-mix(in oklab, var(--brand-red) 10%, transparent);
+    --loss-tint: color-mix(in oklab, var(--red-light-bg) 10%, transparent);
     --warning: #9a5b00;
+    /* Warning text on the 15% warning tint: 5.4:1. */
+    --warning-text: #875000;
 
-    --chart-1: var(--brand-red);
+    --chart-1: var(--teal-700);
     --chart-2: var(--green-light-bg);
-    --chart-3: #5f5a55;
-    --chart-4: #a39e98;
+    --chart-3: #4f6466;
+    --chart-4: var(--neutral-400);
     --chart-5: var(--neutral-900);
     --sidebar: #ffffff;
     --sidebar-foreground: var(--neutral-900);
-    --sidebar-primary: var(--brand-red);
+    --sidebar-primary: var(--teal-700);
     --sidebar-primary-foreground: #ffffff;
     --sidebar-accent: var(--neutral-150);
     --sidebar-accent-foreground: var(--neutral-900);
     --sidebar-border: var(--neutral-200);
-    --sidebar-ring: var(--brand-red);
+    --sidebar-ring: var(--teal-700);
 }
 
-/* Dark theme: the default, matching the club's charcoal. */
+/* Dark theme: the default. Deep blue-green slate with a teal accent. */
 .dark {
     --background: var(--neutral-900);
     --foreground: var(--neutral-100);
@@ -132,7 +141,7 @@
     --card-foreground: var(--neutral-100);
     --popover: var(--neutral-800);
     --popover-foreground: var(--neutral-100);
-    --primary: var(--brand-red);
+    --primary: var(--teal-600);
     --primary-foreground: #ffffff;
     --secondary: var(--neutral-800);
     --secondary-foreground: var(--neutral-100);
@@ -140,34 +149,37 @@
     --muted-foreground: var(--neutral-400);
     --accent: var(--neutral-750);
     --accent-foreground: var(--neutral-100);
-    --destructive: var(--brand-red-lifted);
+    --destructive: var(--coral-dark-bg);
+    --destructive-text: var(--coral-dark-bg);
     --border: var(--neutral-750);
-    --input: var(--neutral-700);
-    --ring: var(--brand-red-lifted);
+    /* Input outlines reach 3.5:1 against the surface. */
+    --input: var(--neutral-500);
+    --ring: var(--teal-300);
 
-    --brand: var(--brand-red);
+    --brand: var(--teal-600);
+    --brand-hover: var(--teal-700);
     --brand-foreground: #ffffff;
-    /* Brand red fails contrast as text on charcoal; text and thin marks use the lifted red. */
-    --brand-text: var(--brand-red-lifted);
+    --brand-text: var(--teal-300);
     --gain: var(--green-dark-bg);
     --loss: var(--coral-dark-bg);
     --gain-tint: color-mix(in oklab, var(--green-dark-bg) 14%, transparent);
     --loss-tint: color-mix(in oklab, var(--coral-dark-bg) 14%, transparent);
     --warning: #f5b84a;
+    --warning-text: #f5b84a;
 
-    --chart-1: var(--brand-red-lifted);
+    --chart-1: var(--teal-300);
     --chart-2: var(--green-dark-bg);
     --chart-3: var(--neutral-400);
     --chart-4: var(--neutral-500);
     --chart-5: var(--neutral-100);
     --sidebar: var(--neutral-950);
     --sidebar-foreground: var(--neutral-100);
-    --sidebar-primary: var(--brand-red);
+    --sidebar-primary: var(--teal-600);
     --sidebar-primary-foreground: #ffffff;
     --sidebar-accent: var(--neutral-800);
     --sidebar-accent-foreground: var(--neutral-100);
     --sidebar-border: var(--neutral-800);
-    --sidebar-ring: var(--brand-red-lifted);
+    --sidebar-ring: var(--teal-300);
 }
 
 @layer base {
