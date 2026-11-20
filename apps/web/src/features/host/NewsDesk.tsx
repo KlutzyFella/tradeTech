@@ -4,9 +4,10 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { formatChange } from "@/lib/format"
+import { formatChange, formatPrice } from "@/lib/format"
 import { useHostAction, useHostNews } from "@/lib/host-queries"
 import { cn } from "@/lib/utils"
+import { describeMoves, newsConsequences } from "./news-consequences"
 
 type Kind = "mechanical" | "information"
 type Mode = "publish" | "draft" | "schedule"
@@ -37,9 +38,14 @@ export function NewsDesk({ room }: { room: HostRoomView }) {
       .filter(([, pct]) => pct !== "" && Number(pct) !== 0 && Number.isFinite(Number(pct)))
       .map(([id, pct]) => [id, Number(pct) / 100])
   )
+  const effects = newsConsequences(room.stocks, headline, body, kind === "mechanical" ? impacts : {})
+  const confirmText = (title: string, moves: string, halts: readonly { ticker: string }[]) =>
+    [`Publish “${title}” to every team now?`, moves && `Moves: ${moves}.`, halts.length > 0 && `${halts.map((h) => h.ticker).join(", ")} will halt.`]
+      .filter(Boolean)
+      .join("\n")
   const ready = headline.trim() !== "" && (kind === "information" || Object.keys(impacts).length > 0)
   const submit = (mode: Mode) => {
-    if (mode === "publish" && !window.confirm(`Publish “${headline}” to every team now?`)) return
+    if (mode === "publish" && !window.confirm(confirmText(headline, kind === "mechanical" ? describeMoves(room.stocks, impacts) : "", effects.halts))) return
     create.mutate(
       {
         headline,
@@ -118,6 +124,25 @@ export function NewsDesk({ room }: { room: HostRoomView }) {
             </div>
           </fieldset>
         )}
+        {headline.trim() !== "" && (
+          <div aria-label="Before you publish" className="flex flex-col gap-1.5 rounded-md border border-border px-3 py-2.5 text-sm">
+            <p className="text-muted-foreground">
+              {effects.chips.length > 0 ? `Teams will see chips for: ${effects.chips.join(", ")}.` : "No stock is named, so teams get no chips to tap."}
+            </p>
+            {effects.unnamedMoves.length > 0 && (
+              <p className="text-warning-text">
+                {effects.unnamedMoves.join(", ")} {effects.unnamedMoves.length === 1 ? "moves" : "move"} but{" "}
+                {effects.unnamedMoves.length === 1 ? "isn't" : "aren't"} named in the story. Name {effects.unnamedMoves.length === 1 ? "it" : "them"} so teams
+                can act with one tap.
+              </p>
+            )}
+            {effects.halts.map((h) => (
+              <p key={h.ticker} className="figures text-destructive-text">
+                {h.ticker} would reach about {formatPrice(h.price)}, outside its band ({formatPrice(h.low)}–{formatPrice(h.high)}), so it will halt.
+              </p>
+            ))}
+          </div>
+        )}
         {create.error && (
           <p role="alert" className="text-sm text-destructive">
             {create.error.message}
@@ -175,7 +200,19 @@ export function NewsDesk({ room }: { room: HostRoomView }) {
               </p>
               {item.status !== "published" && (
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" onClick={() => window.confirm("Publish this now?") && publishDraft.mutate({ id: item.id })}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      window.confirm(
+                        confirmText(
+                          item.headline,
+                          describeMoves(room.stocks, item.impacts),
+                          newsConsequences(room.stocks, item.headline, item.body, item.impacts).halts
+                        )
+                      ) && publishDraft.mutate({ id: item.id })
+                    }
+                  >
                     Publish now
                   </Button>
                   {item.status === "draft" && roundOpen && item.scheduledAtMs !== null && (
