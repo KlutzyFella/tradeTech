@@ -45,32 +45,43 @@ test("the ticket says when trading is paused, still estimates, fixes an oversize
   await expect(header).toContainText("-₹30.02")
   await expect(header).toContainText("₹9,89,985")
   await page.getByRole("button", { name: /^AIRCO/ }).click()
-  const status = page.getByRole("status").filter({ hasText: "Trading is paused" })
+  const status = page.locator("#trading-gate")
   await expect(status).toHaveText("Trading is paused. Orders open again when the host resumes the round.")
+  // The reason comes first, above the form, not under it.
+  const statusBox = (await status.boundingBox())!
+  expect(statusBox.y).toBeLessThan((await page.getByLabel("Shares").boundingBox())!.y)
 
   // Buying: the estimate still works, with the cost breakdown, but the button waits.
   await page.getByLabel("Shares").fill("100")
-  await expect(page.getByText("You pay")).toBeVisible()
-  await expect(page.getByText("Spread and fee")).toBeVisible()
-  await expect(page.getByText(/market ₹100\.\d\d/)).toBeVisible()
-  await expect(page.getByText("Estimated at current prices.", { exact: false })).toBeVisible()
+  await expect(page.locator("#order-estimate").getByText("You pay")).toBeVisible()
+  await expect(page.locator("#order-estimate").getByText("Spread and fee")).toBeVisible()
+  await expect(page.locator("#order-estimate").getByText(/market ₹100\.\d\d/)).toBeVisible()
+  await expect(page.locator("#order-estimate").getByText("Estimated at current prices.", { exact: false })).toBeVisible()
   await expect(page.getByRole("button", { name: "Buy 100 AIRCO" })).toBeDisabled()
 
+  // Unavailable order types say why, and arrow keys move through the ones that work.
+  await expect(page.getByText("Short opens once you've sold all 100 AIRCO.")).toBeVisible()
+  await page.getByRole("radio", { name: "Buy" }).focus()
+  await page.keyboard.press("ArrowRight")
+  await expect(page.getByRole("radio", { name: "Sell" })).toHaveAttribute("aria-checked", "true")
+  await expect(page.getByRole("radio", { name: "Sell" })).toBeFocused()
+
   // Selling more than is held: the ticket says so and offers the fix.
-  await page.getByRole("radio", { name: "Sell" }).click()
   await page.getByLabel("Shares").fill("500")
-  await expect(page.getByText("You hold 100 shares; sell at most 100, then short separately.")).toBeVisible()
+  await expect(page.locator("#order-estimate").getByText("You hold 100 shares; sell at most 100, then short separately.")).toBeVisible()
   await expect(page.getByRole("button", { name: "Use 100" })).toBeVisible()
   await page.getByRole("button", { name: "Sell all 100" }).click()
   await expect(page.getByLabel("Shares")).toHaveValue("100")
-  await expect(page.getByText("You receive")).toBeVisible()
+  await expect(page.locator("#order-estimate").getByText("You receive")).toBeVisible()
 
   // The host resumes: the notice goes and the order fills.
   await call(host, `${event.base}/rounds/current/resume`)
   await expect(status).toBeHidden()
   const sell = page.getByRole("button", { name: "Sell 100 AIRCO" })
   await expect(sell).toBeEnabled()
-  await sell.click()
+  // The action stays on screen with the estimate showing (sticky on phones), and Enter places the order.
+  await expect(sell).toBeInViewport()
+  await page.getByLabel("Shares").press("Enter")
   await expect(page.getByText(/Sold 100 AIRCO at ₹\d+\.\d\d average/)).toBeVisible()
   // Cash is back; the score was already counting those shares at their closing value.
   await expect(header).not.toContainText("₹9,89,985")

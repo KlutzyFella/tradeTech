@@ -41,7 +41,7 @@ test("the team trading screen is accessible with the ticket open", async ({ page
   await page.goto("/")
   await page.getByRole("button", { name: /^OILCO/ }).click()
   await page.getByLabel("Shares").fill("10")
-  await expect(page.getByText("You pay")).toBeVisible()
+  await expect(page.locator("#order-estimate").getByText("You pay")).toBeVisible()
   await expectAccessible(page)
 })
 

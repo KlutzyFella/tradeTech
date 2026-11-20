@@ -27,7 +27,11 @@ describe("trading gate", () => {
       message: "The host has paused the event. Trading resumes when they continue.",
     })
     expect(tradingGate({ ...base, roomStatus: "closed", halted: true })).toMatchObject({ open: false, message: "Trading has closed. Final results are in." })
-    expect(tradingGate({ ...base, halted: true })).toMatchObject({ open: false, tone: "loss", message: "Trading in AIRCO is halted by the host." })
+    expect(tradingGate({ ...base, halted: true })).toMatchObject({
+      open: false,
+      tone: "loss",
+      message: "AIRCO is halted. Trading resumes when the host reopens it.",
+    })
     expect(tradingGate({ ...base, newsPaused: true })).toMatchObject({ open: false, tone: "warning" })
   })
 

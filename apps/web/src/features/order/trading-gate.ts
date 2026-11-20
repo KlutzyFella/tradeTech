@@ -26,7 +26,7 @@ export function tradingGate({ roomStatus, round, halted, newsPaused, ticker }: G
   if (round === null || round.status === "pending") return shut("Trading opens when the host starts the round.")
   if (round.status === "ended") return shut("This round is over. Trading opens when the host starts the next one.")
   if (round.status === "paused") return shut("Trading is paused. Orders open again when the host resumes the round.", "warning")
-  if (halted) return shut(`Trading in ${ticker} is halted by the host.`, "loss")
+  if (halted) return shut(`${ticker} is halted. Trading resumes when the host reopens it.`, "loss")
   if (newsPaused) return shut("Trading reopens in a few seconds while prices update for the news.", "warning")
   return { open: true }
 }

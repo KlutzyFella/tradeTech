@@ -1,6 +1,6 @@
 import type { StockView } from "@tradetech/contracts"
 import { PriceChange } from "@/components/price-change"
-import { Badge } from "@/components/ui/badge"
+import { StockStateBadge } from "@/components/stock-state-badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatPrice, formatShares } from "@/lib/format"
 import { useMarket, usePortfolio } from "@/lib/queries"
@@ -21,7 +21,7 @@ const TABLE_COLUMNS = cn(
   // From 36rem of table width: a position column.
   "@xl:grid-cols-[minmax(9rem,1.6fr)_7rem_6rem_minmax(6.5rem,1fr)_5.5rem]",
   // From 48rem: sector too.
-  "@3xl:grid-cols-[minmax(10rem,1.6fr)_minmax(6rem,1fr)_7rem_6rem_minmax(7rem,1fr)_5.5rem]",
+  "@3xl:grid-cols-[minmax(10rem,1.6fr)_minmax(6rem,1fr)_7rem_6rem_minmax(7rem,1fr)_5.5rem]"
 )
 
 export function MarketScreen({ onSelect, selectedId, layout }: MarketScreenProps) {
@@ -84,12 +84,6 @@ function groupBySector(stocks: readonly StockView[]): Map<string, StockView[]> {
   return groups
 }
 
-function StateBadge({ stock }: { stock: StockView }) {
-  if (stock.halted) return <Badge variant="destructive">Halted</Badge>
-  if (stock.pausedUntil) return <Badge variant="warning">News pause</Badge>
-  return null
-}
-
 function heldLabel(held: number): string | null {
   if (held > 0) return `Long ${formatShares(held)}`
   if (held < 0) return `Short ${formatShares(-held)}`
@@ -119,9 +113,9 @@ function TableRow({ stock, held, selected, onSelect }: RowProps & { selected: bo
       aria-pressed={selected}
       onClick={() => onSelect(stock)}
       className={cn(
-        "grid w-full items-center gap-4 px-4 py-3 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+        "grid w-full items-center gap-4 px-4 py-3 text-left transition-colors outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         TABLE_COLUMNS,
-        selected && "bg-muted shadow-[inset_3px_0_0_var(--brand-text)]",
+        selected && "bg-muted shadow-[inset_3px_0_0_var(--brand-text)]"
       )}
     >
       <span className="flex min-w-0 flex-col">
@@ -129,9 +123,7 @@ function TableRow({ stock, held, selected, onSelect }: RowProps & { selected: bo
           {stock.ticker}
         </span>
         <span className="truncate text-sm text-muted-foreground">{stock.name}</span>
-        {position && (
-          <span className={cn("figures text-xs @xl:hidden", held > 0 ? "text-gain" : "text-loss")}>{position}</span>
-        )}
+        {position && <span className={cn("figures text-xs @xl:hidden", held > 0 ? "text-gain" : "text-loss")}>{position}</span>}
       </span>
       <span className="hidden truncate text-sm text-muted-foreground @3xl:block">{stock.sector}</span>
       <span className="text-right">
@@ -140,11 +132,13 @@ function TableRow({ stock, held, selected, onSelect }: RowProps & { selected: bo
       <span className="text-right text-sm">
         <PriceChange value={stock.change} />
       </span>
-      <span className={cn("figures hidden text-right text-sm @xl:block", held > 0 && "text-gain", held < 0 && "text-loss", !position && "text-muted-foreground")}>
+      <span
+        className={cn("figures hidden text-right text-sm @xl:block", held > 0 && "text-gain", held < 0 && "text-loss", !position && "text-muted-foreground")}
+      >
         {position ?? "—"}
       </span>
       <span className="flex justify-end">
-        <StateBadge stock={stock} />
+        <StockStateBadge stock={stock} />
       </span>
     </button>
   )
@@ -156,12 +150,12 @@ function ListRow({ stock, held, onSelect }: RowProps) {
     <button
       type="button"
       onClick={() => onSelect(stock)}
-      className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none active:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:bg-muted"
     >
       <span className="flex min-w-0 flex-1 flex-col">
         <span translate="no" className="flex items-center gap-2 font-heading font-semibold tracking-wide">
           {stock.ticker}
-          <StateBadge stock={stock} />
+          <StockStateBadge stock={stock} />
         </span>
         <span className="truncate text-sm text-muted-foreground">
           {stock.name}
