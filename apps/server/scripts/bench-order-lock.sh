@@ -110,13 +110,19 @@ docker run -d --name "$PG" -p "127.0.0.1:${PG_PORT}:5432" \
 wait_for postgres 60 docker exec "$PG" pg_isready -h 127.0.0.1 -U postgres -d tradetech
 psql_q 'CREATE EXTENSION pg_stat_statements'
 
+# `prisma migrate deploy` downloads its schema engine on every fresh container, so a
+# flaky network fails the run. Apply the image's own migration SQL in order instead
+# (what migrate deploy does), and start the app with RUN_MIGRATIONS=false.
 log 'migrating and creating the host account'
-docker run --rm --network host --entrypoint sh \
+docker run --rm --entrypoint sh "$IMAGE" -c \
+  'for f in $(ls -d prisma/migrations/*/ | sort); do cat "${f}migration.sql"; done' |
+  docker exec -i "$PG" psql -U postgres -d tradetech -v ON_ERROR_STOP=1 -q >/dev/null
+docker run --rm --network host --entrypoint node \
   -e DATABASE_URL="$DB_URL" -e NODE_ENV=production -e TRUST_PROXY=false -e HOST_PASSWORD="$HOST_PASSWORD" \
-  "$IMAGE" -c "./node_modules/.bin/prisma migrate deploy >/dev/null && node src/cli/create-host.ts $HOST_EMAIL" >&2
+  "$IMAGE" src/cli/create-host.ts "$HOST_EMAIL" >&2
 
 log 'starting the app'
-docker run -d --name "$APP" --network host \
+docker run -d --name "$APP" --network host -e RUN_MIGRATIONS=false \
   -e DATABASE_URL="$DB_URL" -e TRUST_PROXY=false -e PORT="$APP_PORT" -e WEB_ORIGIN="$BASE_URL" \
   -e ROOM_LOCK_TRACE="$TRACE" -e ROOM_LOCK_TRACE_FILE=/trace/trace.json \
   "${PROFILE_ENV[@]}" \
