@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { buildTestApp, order, resetDatabase, setupRoom } from './helpers.ts'
+import { tickRoom } from '../src/rounds/ticker.ts'
+import { buildTestApp, DEEP_STOCK, order, resetDatabase, setupRoom } from './helpers.ts'
 
 let app: FastifyInstance
 
@@ -20,6 +21,72 @@ const STARTING_PAISE = 100_000_000
 async function portfolio(team: Record<string, string>) {
   const response = await app.inject({ method: 'GET', url: '/api/portfolio', cookies: team })
   return response.json().data
+}
+
+const sum = (values: readonly bigint[]): bigint => values.reduce((a, b) => a + b, 0n)
+
+/**
+ * Reads a room back from the database and checks what every fill must keep,
+ * however many orders raced: cash, positions and borrow agree with
+ * the fills; sequences and offsets have no gaps; each fill posted exactly one
+ * ledger entry, one quote event and one price point.
+ */
+async function expectConsistentBooks(roomId: string): Promise<{ filled: number; rejected: number }> {
+  const id = BigInt(roomId)
+  const where = { roomId: id }
+  const [room, teams, stocks, orders, ledger, positions, events, prices] = await Promise.all([
+    app.db.room.findUniqueOrThrow({ where: { id } }),
+    app.db.team.findMany({ where }),
+    app.db.stock.findMany({ where }),
+    app.db.order.findMany({ where, orderBy: { acceptSeq: 'asc' } }),
+    app.db.ledgerEntry.findMany({ where }),
+    app.db.position.findMany({ where }),
+    app.db.roomEvent.findMany({ where, orderBy: { offset: 'asc' } }),
+    app.db.pricePoint.findMany({ where, orderBy: { id: 'asc' } }),
+  ])
+  const filled = orders.filter((o) => o.status === 'filled')
+
+  expect(orders.map((o) => o.acceptSeq)).toEqual(orders.map((_, i) => BigInt(i + 1)))
+  expect(room.nextOrderSeq).toBe(BigInt(orders.length + 1))
+  expect(events.map((e) => e.offset)).toEqual(events.map((_, i) => BigInt(i)))
+  expect(room.nextEventOffset).toBe(BigInt(events.length))
+
+  for (const team of teams) {
+    const mine = ledger.filter((l) => l.teamId === team.id)
+    expect(sum(mine.map((l) => l.amountPaise))).toBe(team.cashPaise)
+    const fillCash = filled.filter((o) => o.teamId === team.id).map((o) => -o.costPaise!)
+    expect(team.cashPaise).toBe(room.startingCashPaise + sum(fillCash))
+    for (const stock of stocks) {
+      const held = positions.find((p) => p.teamId === team.id && p.stockId === stock.id)?.quantity ?? 0
+      const traded = filled.filter((o) => o.teamId === team.id && o.stockId === stock.id).reduce((q, o) => q + o.quantity, 0)
+      expect(held).toBe(traded)
+    }
+  }
+
+  const postings = ledger.filter((l) => l.cause === 'fill' || l.cause === 'liquidation')
+  expect(postings).toHaveLength(filled.length)
+  const unmatched = [...prices]
+  for (const o of filled) {
+    const [posting, ...extra] = postings.filter((l) => l.orderId === o.id)
+    expect(extra).toEqual([])
+    expect(posting).toMatchObject({
+      teamId: o.teamId,
+      amountPaise: -o.costPaise!,
+      cause: o.requestHash === 'liquidation' ? 'liquidation' : 'fill',
+    })
+    const quote = events.find((e) => e.offset === posting!.eventOffset)
+    expect(quote).toMatchObject({ type: 'quote', payload: { stockId: o.stockId.toString() } })
+    const mid = (quote!.payload as { mid: number }).mid
+    const point = unmatched.findIndex((p) => p.stockId === o.stockId && Math.abs(p.mid - mid) < 1e-9)
+    expect(point, `price point for order ${o.acceptSeq}`).toBeGreaterThanOrEqual(0)
+    unmatched.splice(point, 1)
+  }
+
+  for (const stock of stocks) {
+    const shortHeld = positions.filter((p) => p.stockId === stock.id && p.quantity < 0).reduce((q, p) => q - p.quantity, 0)
+    expect(stock.borrowUsed).toBe(shortHeld)
+  }
+  return { filled: filled.length, rejected: orders.length - filled.length }
 }
 
 describe('placing orders', () => {
@@ -182,5 +249,83 @@ describe('practice reset', () => {
     await app.inject({ method: 'POST', url: `/api/host/rooms/${roomId}/status`, cookies: host, payload: { status: 'live' } })
     const reset = await app.inject({ method: 'POST', url: `/api/host/rooms/${roomId}/reset-practice`, cookies: host })
     expect(reset.statusCode).toBe(409)
+  })
+})
+
+describe('the room writer under contention', () => {
+  const post = (team: Record<string, string>, payload: Record<string, unknown>) =>
+    app.inject({ method: 'POST', url: '/api/orders', cookies: team, payload })
+
+  it('executes one requestId once when ten copies arrive together', async () => {
+    const { teams, stocks } = await setupRoom(app)
+    const payload = order(stocks.THIN!, 'buy', 100)
+    const responses = await Promise.all(Array.from({ length: 10 }, () => post(teams[0]!, payload)))
+
+    expect(responses.map((r) => r.statusCode)).toEqual(Array(10).fill(200))
+    const results = responses.map((r) => r.json().data)
+    expect(results.filter((r) => r.replayed)).toHaveLength(9)
+    expect(new Set(results.map((r) => JSON.stringify(r.order))).size).toBe(1)
+    expect(results[0].order.status).toBe('filled')
+    expect(await app.db.order.count()).toBe(1)
+    expect(await app.db.ledgerEntry.count({ where: { cause: 'fill' } })).toBe(1)
+  })
+
+  it('keeps cash, positions, sequences and the ledger consistent when ten teams race ten orders each', async () => {
+    const { roomId, teams, stocks } = await setupRoom(app, { teams: 10 })
+    // Whether a sell, cover or buy fills depends on arrival order; the 5000-share buy always breaks a limit.
+    const book: [string, 'buy' | 'sell' | 'short' | 'cover', number][] = [
+      ['THIN', 'buy', 200],
+      ['THIN', 'buy', 300],
+      ['THIN', 'sell', 150],
+      ['THIN', 'sell', 100],
+      ['THIN', 'buy', 5000],
+      ['DEEP', 'short', 300],
+      ['DEEP', 'short', 200],
+      ['DEEP', 'cover', 100],
+      ['DEEP', 'cover', 250],
+      ['DEEP', 'buy', 100],
+    ]
+    const responses = await Promise.all(
+      teams.flatMap((team, i) => book.map(([ticker, intent, qty]) => post(team, order(stocks[ticker]!, intent, qty + i * 10)))),
+    )
+
+    expect(responses.map((r) => r.statusCode)).toEqual(Array(100).fill(200))
+    expect(responses.every((r) => r.json().data.replayed === false)).toBe(true)
+    const { filled, rejected } = await expectConsistentBooks(roomId)
+    expect(filled + rejected).toBe(100)
+    // Trades move pressure linearly and nothing decays it here (no ticker), so a lost update would show.
+    for (const stock of await app.db.stock.findMany({ where: { roomId: BigInt(roomId) } })) {
+      const fills = await app.db.order.aggregate({ where: { stockId: stock.id, status: 'filled' }, _sum: { quantity: true } })
+      expect(stock.pressure).toBeCloseTo((stock.sensitivity * (fills._sum.quantity ?? 0)) / stock.depth, 12)
+    }
+    expect(filled).toBeGreaterThan(0)
+    expect(rejected).toBeGreaterThanOrEqual(10)
+  })
+})
+
+describe('maintenance liquidation postings', () => {
+  it('posts each forced close to the ledger, position, borrow and price history', async () => {
+    const loose = { maxPositionFraction: 1, maxShortFraction: 1, maxGrossExposure: 3, collateralRatio: 1 }
+    const { roomId, teams, stocks } = await setupRoom(app, { teams: 2, rules: loose, stocks: [DEEP_STOCK, { ...DEEP_STOCK, ticker: 'DEEP2' }] })
+    const place = (team: Record<string, string>, stockId: string, intent: 'buy' | 'short', qty: number) =>
+      app.inject({ method: 'POST', url: '/api/orders', cookies: team, payload: order(stockId, intent, qty) })
+    // Team 1 is leveraged past maintenance; team 2 holds a small, healthy long that must survive the tick.
+    expect((await place(teams[0]!, stocks.DEEP!, 'buy', 7000)).json().data.order.status).toBe('filled')
+    expect((await place(teams[0]!, stocks.DEEP2!, 'short', 7000)).json().data.order.status).toBe('filled')
+    expect((await place(teams[1]!, stocks.DEEP!, 'buy', 500)).json().data.order.status).toBe('filled')
+
+    const round = await app.db.round.findFirstOrThrow({ where: { roomId: BigInt(roomId), status: 'running' } })
+    await tickRoom(app.db, BigInt(roomId), new Date((round.lastTickAt?.getTime() ?? Date.now()) + 1000))
+
+    const forced = await app.db.order.findMany({ where: { requestHash: 'liquidation' }, orderBy: { acceptSeq: 'asc' } })
+    expect(forced.map((o) => [o.intent, o.quantity]).sort()).toEqual([
+      ['cover', 7000],
+      ['sell', -7000],
+    ])
+    expect(await app.db.ledgerEntry.count({ where: { cause: 'liquidation' } })).toBe(2)
+    expect((await portfolio(teams[0]!)).positions).toEqual([])
+    expect((await portfolio(teams[1]!)).positions).toMatchObject([{ ticker: 'DEEP', quantity: 500 }])
+    const { filled, rejected } = await expectConsistentBooks(roomId)
+    expect([filled, rejected]).toEqual([5, 0])
   })
 })
