@@ -27,6 +27,8 @@ interface Span {
 
 export interface LockSample {
   readonly group: string
+  /** Wall-clock start (epoch ms), so a report can keep only the load window. */
+  readonly startedAtMs: number
   readonly outcome: 'committed' | 'rolled_back'
   readonly poolWaitMs: number
   readonly beginMs: number
@@ -94,6 +96,7 @@ function record(span: Span, error: unknown): void {
     const lockedAt = at(span.lockedAt)
     state?.samples.push({
       group,
+      startedAtMs: Math.round(performance.timeOrigin + span.startAt),
       outcome: error === undefined ? 'committed' : 'rolled_back',
       poolWaitMs: firstSqlAt - span.startAt,
       beginMs: at(span.callbackAt) - firstSqlAt,

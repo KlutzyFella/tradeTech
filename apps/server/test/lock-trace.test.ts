@@ -9,6 +9,7 @@ describe('room lock trace', () => {
   })
 
   it('groups committed spans by tag and rolled-back spans by error code, without changing results', async () => {
+    const before = Date.now()
     startLockTrace()
     const filled = await traceLock('order', async (span) => {
       markSpan(span, 'callbackAt')
@@ -25,6 +26,10 @@ describe('room lock trace', () => {
     const summary = lockTraceSummary()
     expect(Object.keys(summary?.groups ?? {})).toEqual(['order:filled', 'order:rolled_back:rate_limited', 'tick:rolled_back:error'])
     expect(summary?.samples.map((s) => s.outcome)).toEqual(['committed', 'rolled_back', 'rolled_back'])
-    for (const s of summary?.samples ?? []) expect(s.heldMs).toBeLessThanOrEqual(s.totalMs)
+    for (const s of summary?.samples ?? []) {
+      expect(s.heldMs).toBeLessThanOrEqual(s.totalMs)
+      expect(s.startedAtMs).toBeGreaterThanOrEqual(before - 1)
+      expect(s.startedAtMs).toBeLessThanOrEqual(Date.now())
+    }
   })
 })
