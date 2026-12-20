@@ -76,6 +76,8 @@ Then the baseline. Before running, write down the claim and the noise floor (`be
 
 **Decision gate.** If lock held × orders/s is close to 1 (the lock is busy nearly all the time) and round trips × per-trip time explains most of lock held, the premise holds: continue. If pool wait or event-loop delay dominates, the fix is unit 4 or a non-database change, and the plan changes before any code does. Write the result into the plan either way.
 
+**Result (baseline, 2026-12-20): continue with units 2 and 3.** At 60 teams the lock is 94% busy (0.93 to 0.95 over 5 runs). A filled order makes 23 to 24 round trips and holds the lock 21.9 ms at p50, about 1 ms per statement after the lock. Only about 0.3 ms of that millisecond is network and Postgres. The rest is Node, where Prisma and the pg driver take about half of the main thread's busy time. Removing statements removes that Prisma work too. Pool wait (p95 143 ms) and lock wait (p95 235 ms) are the larger part of 60-team latency, but both come from orders queueing on the saturated lock. Unit 4 stays the next step if refetch latency (p95 525 ms at 60 teams) still matters after units 2 and 3. The numbers and evidence are in [docs/perf/order-lock.md](../perf/order-lock.md).
+
 ### Unit 2: don't do it again (small, no new SQL)
 
 - Pass the team's position, already read in `evaluate`, into `applyFillEffects` and drop `position.findUnique` (#16). Liquidation passes its own.

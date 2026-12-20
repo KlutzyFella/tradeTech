@@ -1,0 +1,40 @@
+{
+  "teams": 20,
+  "seconds": 60,
+  "load": {
+    "startedAt": "2026-12-20T18:20:09.515Z",
+    "endedAt": "2026-12-20T18:21:10.669Z",
+    "wallMs": 61154
+  },
+  "ordersPerSec": 18.6,
+  "orderLatencyMs": {
+    "count": 1137,
+    "p50": 41,
+    "p95": 101,
+    "p99": 148,
+    "max": 247
+  },
+  "refetches": 3388,
+  "refetchLatencyMs": {
+    "count": 3388,
+    "p50": 69,
+    "p95": 105,
+    "p99": 129,
+    "max": 220
+  },
+  "sockets": {
+    "opened": 20,
+    "connected": 20,
+    "connectErrors": 0,
+    "disconnectsDuringLoad": 0
+  },
+  "outcomes": {
+    "filled": 915,
+    "refused:rate_limited": 100,
+    "rejected:crosses_zero": 64,
+    "rejected:wrong_intent": 40,
+    "refused:news_pause": 18
+  },
+  "errors": 0,
+  "clockDriftMs": -2957
+}

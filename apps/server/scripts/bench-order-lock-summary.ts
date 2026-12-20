@@ -1,6 +1,6 @@
 /**
  * Summarises bench-order-lock.sh runs as markdown: one row per run, then the
- * median and range per (teams, tracing) configuration, then the decomposition
+ * median and range per (image, teams, tracing) configuration, then the decomposition
  * of the order's lock-held time and the pg_stat_statements cross-check.
  *
  *   node scripts/bench-order-lock-summary.ts docs/perf/order-lock/baseline
@@ -50,6 +50,7 @@ interface PgStats {
 
 interface Run {
   id: string
+  image: string
   teams: number
   traced: boolean
   cpuProfile: boolean
@@ -105,11 +106,12 @@ function readTiming(file: string): { statsResetAtMs: number; clockRatio: number 
 }
 
 function loadRun(dir: string): Run {
-  const meta = readJson<{ teams: number; trace: number; cpuProfile?: number }>(join(dir, 'meta.json'))
+  const meta = readJson<{ image: string; teams: number; trace: number; cpuProfile?: number }>(join(dir, 'meta.json'))
   const time = readFileSync(join(dir, 'loadgen-time.txt'), 'utf8').match(/wall ([\d.]+) user ([\d.]+) sys ([\d.]+)/)
   const traceFile = join(dir, 'trace.json.gz')
   return {
     id: basename(dir),
+    image: meta.image,
     teams: meta.teams,
     traced: meta.trace === 1,
     cpuProfile: meta.cpuProfile === 1,
@@ -131,7 +133,7 @@ function quantile(xs: readonly number[], p: number): number {
   return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1))]!
 }
 const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0)
-const fmt = (n: number, digits = 1): string => (Number.isFinite(n) ? n.toFixed(digits) : '–')
+const fmt = (n: number, digits = 1): string => (Number.isFinite(n) ? n.toFixed(digits) : 'n/a')
 
 /** Collapses Prisma's and pg_stat_statements' spellings of one statement to the same key. */
 const normalise = (sql: string): string =>
@@ -195,7 +197,9 @@ function metrics(run: Run) {
     tickHeldP50: tick.heldP50,
     tickHeldP95: tick.heldP95,
     loopDelayP99: run.trace?.eventLoopDelayMs.p99 ?? NaN,
-    lockUtilisation: run.trace ? sum(samples.map((s) => s.heldMs)) / lt.load.wallMs : NaN,
+    // heldMs is monotonic-clock time and the window is wall-clock time; scale the window
+    // to monotonic time so a skewed clock doesn't inflate utilisation.
+    lockUtilisation: run.trace ? sum(samples.map((s) => s.heldMs)) / (lt.load.wallMs * (Number.isFinite(run.clockRatio) ? run.clockRatio : 1)) : NaN,
     appCpuMedian: quantile(run.appCpu, 50),
     appCpuP90: quantile(run.appCpu, 90),
     pgCpuMedian: quantile(run.pgCpu, 50),
@@ -240,23 +244,23 @@ const COLUMNS: [keyof Metrics, string, number][] = [
 ]
 
 function configKey(run: Run): string {
-  return `${run.teams} teams, tracing ${run.traced ? 'on' : 'off'}`
+  return `${run.image}, ${run.teams} teams, tracing ${run.traced ? 'on' : 'off'}`
 }
 
 function printAggregate(runs: Run[]): void {
   const byConfig = new Map<string, Metrics[]>()
   for (const run of runs.filter((r) => !r.cpuProfile)) byConfig.set(configKey(run), [...(byConfig.get(configKey(run)) ?? []), metrics(run)])
   const configs = [...byConfig.keys()]
-  console.log('## Median [min–max] per configuration\n')
+  console.log('## Median [min, max] per configuration\n')
   console.log(`| metric | ${configs.map((c) => `${c} (n=${byConfig.get(c)!.length})`).join(' | ')} |`)
   console.log(`|---|${configs.map(() => '---').join('|')}|`)
   for (const [key, label, digits] of COLUMNS) {
     const cells = configs.map((c) => {
       const xs = byConfig.get(c)!.map((m) => m[key]).filter(Number.isFinite)
-      if (xs.length === 0) return '–'
+      if (xs.length === 0) return 'n/a'
       const lo = Math.min(...xs)
       const hi = Math.max(...xs)
-      return lo === hi ? fmt(lo, digits) : `${fmt(quantile(xs, 50), digits)} [${fmt(lo, digits)}–${fmt(hi, digits)}]`
+      return lo === hi ? fmt(lo, digits) : `${fmt(quantile(xs, 50), digits)} [${fmt(lo, digits)}, ${fmt(hi, digits)}]`
     })
     console.log(`| ${label} | ${cells.join(' | ')} |`)
   }
