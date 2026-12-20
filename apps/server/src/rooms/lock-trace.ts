@@ -16,6 +16,7 @@ export type LockLabel = 'order' | 'tick' | 'round' | 'news' | 'host'
 interface Span {
   readonly label: LockLabel
   readonly startAt: number
+  readonly startedAtMs: number
   firstSqlAt?: number
   callbackAt?: number
   lockedAt?: number
@@ -27,7 +28,12 @@ interface Span {
 
 export interface LockSample {
   readonly group: string
-  /** Wall-clock start (epoch ms), so a report can keep only the load window. */
+  /**
+   * Wall-clock start (epoch ms), so a report can keep only the load window. Taken from
+   * Date.now(), not timeOrigin + performance.now(): when the monotonic clock is skewed
+   * (it runs fast under some WSL2 hosts, which step the wall clock back), the two drift
+   * apart by seconds, and the load test's window is in wall-clock time.
+   */
   readonly startedAtMs: number
   readonly outcome: 'committed' | 'rolled_back'
   readonly poolWaitMs: number
@@ -63,7 +69,7 @@ export function startLockTrace(): void {
 /** Runs `run` inside a traced span when tracing is on; otherwise just runs it. */
 export function traceLock<T>(label: LockLabel, run: (span: Span | undefined) => Promise<T>): Promise<T> {
   if (!state) return run(undefined)
-  const span: Span = { label, startAt: performance.now(), roundTrips: 0, statements: [] }
+  const span: Span = { label, startAt: performance.now(), startedAtMs: Date.now(), roundTrips: 0, statements: [] }
   return spans.run(span, async () => {
     try {
       const result = await run(span)
@@ -96,7 +102,7 @@ function record(span: Span, error: unknown): void {
     const lockedAt = at(span.lockedAt)
     state?.samples.push({
       group,
-      startedAtMs: Math.round(performance.timeOrigin + span.startAt),
+      startedAtMs: span.startedAtMs,
       outcome: error === undefined ? 'committed' : 'rolled_back',
       poolWaitMs: firstSqlAt - span.startAt,
       beginMs: at(span.callbackAt) - firstSqlAt,
