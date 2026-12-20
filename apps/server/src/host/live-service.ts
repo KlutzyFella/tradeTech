@@ -5,7 +5,7 @@ import { stockMid } from '../trading/market-state.ts'
 
 /** Host halt/reopen. Reopening can re-centre the band on the current price (blueprint §8). */
 export async function setHalt(db: PrismaClient, room: Room, stockId: bigint, halted: boolean, rebaseBand: boolean): Promise<void> {
-  await withRoomLock(db, room.id, async (tx) => {
+  await withRoomLock(db, room.id, 'host', async (tx) => {
     const stock = await tx.stock.findFirst({ where: { id: stockId, roomId: room.id } })
     if (!stock) throw notFound('Stock')
     await tx.stock.update({

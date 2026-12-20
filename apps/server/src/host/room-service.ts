@@ -77,7 +77,7 @@ export async function importTeams(db: PrismaClient, room: Room, input: TeamImpor
     throw new AppError(409, 'duplicate_teams', 'Team names and logins must be unique.', duplicates.map((d) => d.loginName))
   }
   const hashed = await hashInBatches(input.teams)
-  return withRoomLock(db, room.id, async (tx) => {
+  return withRoomLock(db, room.id, 'host', async (tx) => {
     await assertSetupAllowed(tx, room.id)
     const clash = await tx.team.findMany({
       where: { roomId: room.id, OR: [{ loginName: { in: hashed.map((t) => t.loginName) } }, { name: { in: hashed.map((t) => t.name) } }] },
@@ -105,7 +105,7 @@ export async function importTeams(db: PrismaClient, room: Room, input: TeamImpor
 
 export async function createStock(db: PrismaClient, room: Room, input: z.output<typeof createStockSchema>) {
   const tickerTaken = () => new AppError(409, 'ticker_taken', `Ticker ${input.ticker} already exists in this room.`)
-  return withRoomLock(db, room.id, async (tx) => {
+  return withRoomLock(db, room.id, 'host', async (tx) => {
     await assertSetupAllowed(tx, room.id)
     if (await tx.stock.findUnique({ where: { roomId_ticker: { roomId: room.id, ticker: input.ticker } } })) throw tickerTaken()
     return tx.stock.create({
@@ -131,7 +131,7 @@ export async function createStock(db: PrismaClient, room: Room, input: z.output<
 }
 
 export async function setRoomStatus(db: PrismaClient, room: Room, status: RoomStatus): Promise<RoomStatus> {
-  return withRoomLock(db, room.id, async (tx) => {
+  return withRoomLock(db, room.id, 'host', async (tx) => {
     const current = (await tx.room.findUniqueOrThrow({ where: { id: room.id } })).status as RoomStatus
     if (current === status) return current
     if (!ROOM_TRANSITIONS[current].includes(status)) {
@@ -156,7 +156,7 @@ export async function setRoomStatus(db: PrismaClient, room: Room, status: RoomSt
  * Only allowed before the event has gone live.
  */
 export async function resetPractice(db: PrismaClient, room: Room): Promise<void> {
-  await withRoomLock(db, room.id, async (tx) => {
+  await withRoomLock(db, room.id, 'host', async (tx) => {
     const { status } = await tx.room.findUniqueOrThrow({ where: { id: room.id }, select: { status: true } })
     if (!RESETTABLE_STATUSES.has(status)) {
       throw new AppError(409, 'reset_not_allowed', 'Practice can only be reset before the event goes live.')

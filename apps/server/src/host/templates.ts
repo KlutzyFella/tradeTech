@@ -102,7 +102,7 @@ export async function createRoomFromTemplate(db: PrismaClient, hostId: bigint, i
   const data = dataOf(template)
   // Blank form fields must not wipe the template's rules: merge only what was typed.
   const room = await createRoom(db, hostId, { ...input, rules: { ...data.rules, ...definedRules(input.rules) } })
-  await withRoomLock(db, room.id, async (tx) => {
+  await withRoomLock(db, room.id, 'host', async (tx) => {
     await tx.stock.createMany({
       data: data.stocks.map((s) => ({
         roomId: room.id,

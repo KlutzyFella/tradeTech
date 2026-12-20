@@ -3,6 +3,7 @@ import type { OrderPreview, OrderTicketInput, PlaceOrder, PlaceOrderResult } fro
 import { evaluateOrder, type OrderDecision } from '@tradetech/engine'
 import type { PrismaClient, Room, Stock, Team } from '../generated/prisma/client.ts'
 import { AppError, notFound } from '../http/errors.ts'
+import { tagLockSpan } from '../rooms/lock-trace.ts'
 import { withRoomLock, type Tx } from '../rooms/room-lock.ts'
 import { parseRoomRules } from '../rooms/rules.ts'
 import { applyFillEffects, nextAcceptSeq } from './fills.ts'
@@ -93,7 +94,7 @@ async function enforceRateLimit(tx: Tx, ref: TeamRef, minIntervalMs: number): Pr
  */
 export async function placeOrder(db: PrismaClient, ref: TeamRef, input: PlaceOrder): Promise<PlaceOrderResult> {
   const hash = requestHash(input)
-  return withRoomLock(db, ref.roomId, async (tx) => {
+  return withRoomLock(db, ref.roomId, 'order', async (tx) => {
     const prior = await tx.order.findUnique({
       where: { teamId_requestId: { teamId: ref.teamId, requestId: input.requestId } },
       include: { stock: { select: { ticker: true } } },
@@ -102,6 +103,7 @@ export async function placeOrder(db: PrismaClient, ref: TeamRef, input: PlaceOrd
       if (prior.requestHash !== hash) {
         throw new AppError(409, 'idempotency_conflict', 'This request id was already used for a different order.')
       }
+      tagLockSpan('replayed')
       return { order: toOrderView(prior), replayed: true }
     }
 
@@ -130,6 +132,7 @@ export async function placeOrder(db: PrismaClient, ref: TeamRef, input: PlaceOrd
       include: { stock: { select: { ticker: true } } },
     })
     if (decision.ok) await applyFillEffects(tx, ref, stock, decision, order.id, 'fill')
+    tagLockSpan(order.status)
     return { order: toOrderView(order), replayed: false }
   })
 }

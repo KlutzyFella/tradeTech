@@ -30,7 +30,7 @@ const IDLE: TickResult = { ran: false, pressureMoved: false, newsPublished: 0, l
  * under the lock precede this tick; none are accepted after the cutoff.
  */
 export async function tickRoom(db: PrismaClient, roomId: bigint, now: Date): Promise<TickResult> {
-  return withRoomLock(db, roomId, async (tx) => {
+  return withRoomLock(db, roomId, 'tick', async (tx) => {
     const round = await tx.round.findFirst({ where: { roomId, status: 'running' } })
     if (!round || !round.lastTickAt) return IDLE
     const dt = Math.min(MAX_TICK_MS, Math.max(0, now.getTime() - round.lastTickAt.getTime()))
@@ -73,7 +73,7 @@ export async function recoverRunningRounds(db: PrismaClient, now = new Date()): 
     where: { status: 'running', OR: [{ lastTickAt: null }, { lastTickAt: { lt: staleBefore } }] },
   })
   for (const round of running) {
-    await withRoomLock(db, round.roomId, async (tx) => {
+    await withRoomLock(db, round.roomId, 'round', async (tx) => {
       const fresh = await tx.round.findUniqueOrThrow({ where: { id: round.id } })
       if (fresh.status !== 'running') return
       // Only time up to the last recorded tick counts.

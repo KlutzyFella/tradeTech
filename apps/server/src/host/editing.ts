@@ -19,7 +19,7 @@ async function currentStatus(tx: Tx, roomId: bigint): Promise<string> {
  * is live: changing fees or limits mid-competition would be unfair.
  */
 export async function updateRules(db: PrismaClient, room: Room, changes: RoomRulesOverrides): Promise<RoomRules> {
-  return withRoomLock(db, room.id, async (tx) => {
+  return withRoomLock(db, room.id, 'host', async (tx) => {
     if (!SETUP_STATUSES.has(await currentStatus(tx, room.id))) {
       throw new AppError(409, 'rules_locked', 'Rules are locked once the event is live.')
     }
@@ -43,7 +43,7 @@ async function ownedStock(tx: Tx, roomId: bigint, stockId: bigint): Promise<Stoc
  * (draft). The borrow pool never drops below shares already lent.
  */
 export async function updateStock(db: PrismaClient, room: Room, stockId: bigint, changes: UpdateStock) {
-  return withRoomLock(db, room.id, async (tx) => {
+  return withRoomLock(db, room.id, 'host', async (tx) => {
     const status = await currentStatus(tx, room.id)
     const stock = await ownedStock(tx, room.id, stockId)
     const fields = Object.keys(changes)
@@ -83,7 +83,7 @@ export async function updateStock(db: PrismaClient, room: Room, stockId: bigint,
 
 /** Removes a stock that has never traded: only while setting up. */
 export async function deleteStock(db: PrismaClient, room: Room, stockId: bigint): Promise<void> {
-  await withRoomLock(db, room.id, async (tx) => {
+  await withRoomLock(db, room.id, 'host', async (tx) => {
     if ((await currentStatus(tx, room.id)) !== 'draft') {
       throw new AppError(409, 'stock_locked', 'Stocks can only be removed while setting up, before practice.')
     }

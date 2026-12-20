@@ -6,6 +6,7 @@ import type { AppConfig } from './config.ts'
 import { registerErrorHandler, registerJsonNotFound } from './http/errors.ts'
 import { authPlugin } from './plugins/auth.ts'
 import { dbPlugin } from './plugins/db.ts'
+import { startLockTrace, writeLockTraceSummary } from './rooms/lock-trace.ts'
 import { realtimePlugin } from './plugins/realtime.ts'
 import { tickerPlugin } from './rounds/ticker.ts'
 import { webAppPlugin } from './plugins/web-app.ts'
@@ -38,7 +39,11 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     app.log.warn('DATABASE_URL not set — only /health is served')
     return app
   }
-  await app.register(dbPlugin, { connectionString: config.DATABASE_URL, poolMax: config.DATABASE_POOL_MAX })
+  if (config.ROOM_LOCK_TRACE) {
+    startLockTrace()
+    app.addHook('onClose', async () => writeLockTraceSummary(config.ROOM_LOCK_TRACE_FILE))
+  }
+  await app.register(dbPlugin, { connectionString: config.DATABASE_URL, poolMax: config.DATABASE_POOL_MAX, traceSql: config.ROOM_LOCK_TRACE })
   await app.register(authPlugin, { secureCookies: config.NODE_ENV === 'production' })
   await app.register(realtimePlugin, {
     webOrigin: config.WEB_ORIGIN,
