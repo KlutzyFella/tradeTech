@@ -8,7 +8,9 @@
  *     node scripts/loadtest.ts --teams 60 --seconds 60
  *
  * Reports order latency percentiles, refusals by reason, errors, refetch
- * latency and round-clock drift versus wall time.
+ * latency and count, socket connects and round-clock drift versus wall time.
+ * Exits non-zero if any socket fails to connect: without sockets there are no
+ * change signals, so no refetch load, and the run would understate the work.
  */
 import { randomUUID } from 'node:crypto'
 import { parseArgs } from 'node:util'
@@ -30,6 +32,7 @@ const BASE = process.env.BASE_URL ?? 'http://localhost:3000'
 const HOST_EMAIL = process.env.HOST_EMAIL ?? 'host@tradetech.local'
 const HOST_PASSWORD = process.env.HOST_PASSWORD ?? 'host-password-1'
 const STARTING_CASH = 1_000_000
+const SOCKET_CONNECT_TIMEOUT_MS = 15_000
 
 const target = new URL(BASE).hostname
 if (!['localhost', '127.0.0.1', '::1'].includes(target) && !values['i-know-this-writes-data']) {
@@ -112,6 +115,20 @@ async function setup() {
   return { host, base, stockIds, sessions, roundStartedAt }
 }
 
+/** Resolves once every socket has connected at least once, or the timeout passes. */
+function awaitConnected(sockets: Socket[], connected: Set<Socket>): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, SOCKET_CONNECT_TIMEOUT_MS)
+    const check = () => {
+      if (connected.size < sockets.length) return
+      clearTimeout(timer)
+      resolve()
+    }
+    for (const socket of sockets) socket.on('connect', check)
+    check()
+  })
+}
+
 async function main() {
   console.log(`Setting up ${TEAMS} teams, ${STOCKS} stocks against ${BASE}…`)
   const { host, base, stockIds, sessions, roundStartedAt } = await setup()
@@ -120,10 +137,20 @@ async function main() {
   const outcomes = new Map<string, number>()
   const bump = (k: string) => outcomes.set(k, (outcomes.get(k) ?? 0) + 1)
   let errors = 0
-  const deadline = Date.now() + SECONDS * 1000
+  /** Set when the load starts; until then change signals trigger no refetches. */
+  let deadline = 0
+  const connected = new Set<Socket>()
+  const connectErrors: string[] = []
+  let disconnects = 0
+  let loadRunning = false
 
   const sockets: Socket[] = sessions.map((s) => {
     const socket = io(BASE, { extraHeaders: { cookie: s.cookie, origin: new URL(BASE).origin }, transports: ['websocket'] })
+    socket.on('connect', () => connected.add(socket))
+    socket.on('connect_error', (error) => connectErrors.push(error.message))
+    socket.on('disconnect', () => {
+      if (loadRunning) disconnects++
+    })
     let inFlight = false
     const refetch = async () => {
       if (inFlight || Date.now() > deadline) return
@@ -179,9 +206,24 @@ async function main() {
     }
   }
 
+  await awaitConnected(sockets, connected)
+  if (connected.size < sockets.length) {
+    const reasons = [...new Set(connectErrors)].join('; ') || 'no error reported'
+    console.error(
+      `Only ${connected.size}/${sockets.length} sockets connected within ${SOCKET_CONNECT_TIMEOUT_MS} ms (${connectErrors.length} connect errors: ${reasons}). ` +
+        `The server refuses sockets whose Origin differs from WEB_ORIGIN; this script sends Origin ${new URL(BASE).origin}.`,
+    )
+    for (const socket of sockets) socket.disconnect()
+    process.exit(1)
+  }
+
   const started = Date.now()
+  deadline = started + SECONDS * 1000
+  loadRunning = true
   await Promise.all([...sessions.map(trader), newsDesk()])
-  const wallMs = Date.now() - started
+  const ended = Date.now()
+  const wallMs = ended - started
+  loadRunning = false
   for (const s of sockets) s.disconnect()
 
   const round = must(await host.call<{ remainingMs: number; durationMs: number }>('GET', `${base}/round`), 'round')
@@ -193,9 +235,12 @@ async function main() {
     {
       teams: TEAMS,
       seconds: SECONDS,
+      load: { startedAt: new Date(started).toISOString(), endedAt: new Date(ended).toISOString(), wallMs },
       ordersPerSec: Number(ordersPerSec.toFixed(1)),
       orderLatencyMs: Object.fromEntries(Object.entries(summarise(orderMs)).map(([k, v]) => [k, Math.round(v)])),
+      refetches: refetchMs.length,
       refetchLatencyMs: Object.fromEntries(Object.entries(summarise(refetchMs)).map(([k, v]) => [k, Math.round(v)])),
+      sockets: { opened: sockets.length, connected: connected.size, connectErrors: connectErrors.length, disconnectsDuringLoad: disconnects },
       outcomes: Object.fromEntries([...outcomes].sort((a, b) => b[1] - a[1])),
       errors,
       clockDriftMs: expectedActiveMs - activeMs,
