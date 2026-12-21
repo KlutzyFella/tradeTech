@@ -4,13 +4,6 @@ import { monitorEventLoopDelay, performance } from 'node:perf_hooks'
 import pg from 'pg'
 import { AppError } from '../http/errors.ts'
 
-/**
- * Opt-in tracing of the room writer (ROOM_LOCK_TRACE=1). Each withRoomLock
- * transaction gets a span; the counting pg pool attributes every SQL statement
- * sent on its connection, BEGIN and COMMIT included, to the open span. Stats
- * stay in memory and are written once at shutdown, never inside the lock.
- */
-
 export type LockLabel = 'order' | 'tick' | 'round' | 'news' | 'host'
 
 interface Span {
@@ -66,7 +59,6 @@ export function startLockTrace(): void {
   state = { startedAt: new Date(), loopDelay, samples: [], examples: new Map() }
 }
 
-/** Runs `run` inside a traced span when tracing is on; otherwise just runs it. */
 export function traceLock<T>(label: LockLabel, run: (span: Span | undefined) => Promise<T>): Promise<T> {
   if (!state) return run(undefined)
   const span: Span = { label, startAt: performance.now(), startedAtMs: Date.now(), roundTrips: 0, statements: [] }
@@ -86,7 +78,6 @@ export function markSpan(span: Span | undefined, point: 'callbackAt' | 'lockedAt
   if (span) span[point] = performance.now()
 }
 
-/** Splits a label's samples by what happened, e.g. order:filled vs order:rejected. */
 export function tagLockSpan(detail: string): void {
   const span = spans.getStore()
   if (span) span.detail = detail
@@ -125,7 +116,6 @@ function countStatement(query: unknown): void {
   span.statements.push(typeof text === 'string' ? text : '?')
 }
 
-/** A pg pool whose connections count every statement sent inside a traced span. */
 export function countingPool(config: pg.PoolConfig): pg.Pool {
   const pool = new pg.Pool(config)
   pool.on('connect', (client) => {
@@ -180,7 +170,6 @@ export function lockTraceSummary() {
   }
 }
 
-/** Writes the summary to `file`, or stdout when unset. Called once at shutdown. */
 export function writeLockTraceSummary(file: string | undefined): void {
   const summary = lockTraceSummary()
   if (!summary) return

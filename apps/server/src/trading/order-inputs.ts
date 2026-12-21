@@ -2,17 +2,13 @@ import type { Order, Position, PrismaClient, Room, Stock, Team } from '../genera
 import type { Tx } from '../rooms/room-lock.ts'
 import type { TeamRef } from './order-service.ts'
 
-/** Everything an order or an estimate is judged against, as one statement read it. */
 export interface OrderInputs {
-  /** The team's earlier order with this request id, if one was asked for and exists. */
   readonly prior: (Order & { stock: { ticker: string } }) | null
   readonly room: Pick<Room, 'status' | 'rules'>
   readonly roundRunning: boolean
   readonly team: Pick<Team, 'status' | 'cashPaise'>
   readonly stocks: readonly Stock[]
-  /** Every position row of the team, zero quantities included. */
   readonly positions: readonly Position[]
-  /** When the team's latest order of any status was accepted. */
   readonly lastAcceptedAt: Date | null
 }
 

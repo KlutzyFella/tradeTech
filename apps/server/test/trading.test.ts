@@ -28,12 +28,6 @@ async function portfolio(team: Record<string, string>) {
 
 const sum = (values: readonly bigint[]): bigint => values.reduce((a, b) => a + b, 0n)
 
-/**
- * Reads a room back from the database and checks what every fill must keep,
- * however many orders raced: cash, positions and borrow agree with
- * the fills; sequences and offsets have no gaps; each fill posted exactly one
- * ledger entry, one quote event and one price point.
- */
 async function expectConsistentBooks(roomId: string): Promise<{ filled: number; rejected: number }> {
   const id = BigInt(roomId)
   const where = { roomId: id }
@@ -297,7 +291,6 @@ describe('order gates, in the order they run', () => {
 
 describe('order inputs', () => {
   it('reads the same rows, to the last bit, as the Prisma models', async () => {
-    // A depth of 3 lakh makes pressure a repeating fraction, so a lossy float would show.
     const { host, roomId, teams, stocks } = await setupRoom(app, { stocks: [{ ...THIN_STOCK, depth: 300_000 }, DEEP_STOCK] })
     const filled = order(stocks.THIN!, 'buy', 1234, { limitPrice: 150 })
     await app.inject({ method: 'POST', url: '/api/orders', cookies: teams[0]!, payload: filled })
@@ -413,7 +406,6 @@ describe('the room writer under contention', () => {
 
   it('keeps cash, positions, sequences and the ledger consistent when ten teams race ten orders each', async () => {
     const { roomId, teams, stocks } = await setupRoom(app, { teams: 10 })
-    // Whether a sell, cover or buy fills depends on arrival order; the 5000-share buy always breaks a limit.
     const book: [string, 'buy' | 'sell' | 'short' | 'cover', number][] = [
       ['THIN', 'buy', 200],
       ['THIN', 'buy', 300],
@@ -434,7 +426,6 @@ describe('the room writer under contention', () => {
     expect(responses.every((r) => r.json().data.replayed === false)).toBe(true)
     const { filled, rejected } = await expectConsistentBooks(roomId)
     expect(filled + rejected).toBe(100)
-    // Trades move pressure linearly and nothing decays it here (no ticker), so a lost update would show.
     for (const stock of await app.db.stock.findMany({ where: { roomId: BigInt(roomId) } })) {
       const fills = await app.db.order.aggregate({ where: { stockId: stock.id, status: 'filled' }, _sum: { quantity: true } })
       expect(stock.pressure).toBeCloseTo((stock.sensitivity * (fills._sum.quantity ?? 0)) / stock.depth, 12)
@@ -450,7 +441,6 @@ describe('maintenance liquidation postings', () => {
     const { roomId, teams, stocks } = await setupRoom(app, { teams: 2, rules: loose, stocks: [DEEP_STOCK, { ...DEEP_STOCK, ticker: 'DEEP2' }] })
     const place = (team: Record<string, string>, stockId: string, intent: 'buy' | 'short', qty: number) =>
       app.inject({ method: 'POST', url: '/api/orders', cookies: team, payload: order(stockId, intent, qty) })
-    // Team 1 is leveraged past maintenance; team 2 holds a small, healthy long that must survive the tick.
     expect((await place(teams[0]!, stocks.DEEP!, 'buy', 7000)).json().data.order.status).toBe('filled')
     expect((await place(teams[0]!, stocks.DEEP2!, 'short', 7000)).json().data.order.status).toBe('filled')
     expect((await place(teams[1]!, stocks.DEEP!, 'buy', 500)).json().data.order.status).toBe('filled')

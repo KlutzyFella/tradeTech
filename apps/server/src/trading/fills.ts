@@ -17,7 +17,6 @@ export interface FillTarget {
   readonly roomId: bigint
   readonly teamId: bigint
   readonly stock: Stock
-  /** The team's current position row in `stock`, or null if it never held it. */
   readonly position: Position | null
 }
 

@@ -13,7 +13,6 @@ declare module 'fastify' {
 interface DbPluginOptions {
   connectionString: string
   poolMax: number
-  /** Count SQL statements per room-lock transaction (ROOM_LOCK_TRACE). */
   traceSql: boolean
 }
 

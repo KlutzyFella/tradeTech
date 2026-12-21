@@ -58,7 +58,6 @@ interface Run {
   loadtest: LoadTest
   pg: PgStats
   statsResetAtMs: number
-  /** Boot-clock seconds per wall-clock second over the load test; 1 on a healthy clock. */
   clockRatio: number
   rttP50: number
   loadgenCores: number
@@ -167,7 +166,6 @@ function group(samples: readonly Sample[], name: string) {
   }
 }
 
-/** Everything the report shows for one run, as numbers, so configurations can be aggregated. */
 function metrics(run: Run) {
   const lt = run.loadtest
   const samples = inWindow(run)
@@ -286,12 +284,6 @@ function printRuns(runs: Run[]): void {
   console.log('')
 }
 
-/**
- * Splits a filled order's lock-held time into network round trips (idle SELECT 1
- * probe x statements after the lock), Postgres execution (pg_stat_statements mean
- * per statement of the traced filled order), and the rest, which is time in the
- * Node process: Prisma, our code, and waiting for the event loop.
- */
 function printHeldDecomposition(runs: Run[]): void {
   console.log('## Where a filled order\'s lock-held time goes (per run, p50)\n')
   console.log('| run | held p50 ms | statements after lock | network (trips x idle RTT p50) ms | Postgres execution ms | Node process (rest) ms | Node share |')
@@ -313,7 +305,6 @@ function printHeldDecomposition(runs: Run[]): void {
   console.log('')
 }
 
-/** Independent count from Postgres versus what the counting pool attributed to lock spans. */
 function printCrossCheck(runs: Run[]): void {
   console.log('## Round-trip cross-check against pg_stat_statements (stats window: reset before load-test setup, read after the load)\n')
   console.log('| run | pg advisory-lock calls | traced lock spans | pg calls, all statements | traced round trips in lock spans | pg calls / order | traced in-lock trips / order | outside lock / order | xact_commit |')

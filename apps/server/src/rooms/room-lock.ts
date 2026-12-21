@@ -26,7 +26,6 @@ export async function withRoomLock<T>(db: PrismaClient, roomId: bigint, label: L
 
 declare const reserved: unique symbol
 
-/** A room_events offset taken from the room row, with the market version its event carries. */
 export interface EventSlot {
   readonly offset: bigint
   readonly marketVersion: bigint
@@ -55,7 +54,6 @@ export async function reserveFillCounters(tx: Tx, roomId: bigint): Promise<{ acc
   return { acceptSeq: room.nextOrderSeq - 1n, event: slotFrom(room) }
 }
 
-/** Writes an event into the room's event log / outbox at a reserved slot. */
 export async function insertRoomEvent(
   tx: Tx,
   roomId: bigint,

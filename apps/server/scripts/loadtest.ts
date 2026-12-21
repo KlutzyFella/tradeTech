@@ -115,7 +115,6 @@ async function setup() {
   return { host, base, stockIds, sessions, roundStartedAt }
 }
 
-/** Resolves once every socket has connected at least once, or the timeout passes. */
 function awaitConnected(sockets: Socket[], connected: Set<Socket>): Promise<void> {
   return new Promise((resolve) => {
     const timer = setTimeout(resolve, SOCKET_CONNECT_TIMEOUT_MS)
@@ -137,7 +136,6 @@ async function main() {
   const outcomes = new Map<string, number>()
   const bump = (k: string) => outcomes.set(k, (outcomes.get(k) ?? 0) + 1)
   let errors = 0
-  /** Set when the load starts; until then change signals trigger no refetches. */
   let deadline = 0
   const connected = new Set<Socket>()
   const connectErrors: string[] = []
