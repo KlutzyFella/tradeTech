@@ -115,13 +115,14 @@ async function setup() {
   return { host, base, stockIds, sessions, roundStartedAt }
 }
 
-function awaitConnected(sockets: Socket[], connected: Set<Socket>): Promise<void> {
+/** Resolves true once every socket has connected, or false at the timeout. */
+function awaitConnected(sockets: Socket[], connected: Set<Socket>): Promise<boolean> {
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, SOCKET_CONNECT_TIMEOUT_MS)
+    const timer = setTimeout(() => resolve(false), SOCKET_CONNECT_TIMEOUT_MS)
     const check = () => {
       if (connected.size < sockets.length) return
       clearTimeout(timer)
-      resolve()
+      resolve(true)
     }
     for (const socket of sockets) socket.on('connect', check)
     check()
@@ -204,8 +205,7 @@ async function main() {
     }
   }
 
-  await awaitConnected(sockets, connected)
-  if (connected.size < sockets.length) {
+  if (!(await awaitConnected(sockets, connected))) {
     const reasons = [...new Set(connectErrors)].join('; ') || 'no error reported'
     console.error(
       `Only ${connected.size}/${sockets.length} sockets connected within ${SOCKET_CONNECT_TIMEOUT_MS} ms (${connectErrors.length} connect errors: ${reasons}). ` +

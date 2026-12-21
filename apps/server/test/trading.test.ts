@@ -290,8 +290,11 @@ describe('order gates, in the order they run', () => {
 })
 
 describe('order inputs', () => {
+  /** Pressure moves by sensitivity × quantity / depth. At this depth that is a repeating binary fraction, so a lossy float decode would show. */
+  const REPEATING_PRESSURE_DEPTH = 300_000
+
   it('reads the same rows, to the last bit, as the Prisma models', async () => {
-    const { host, roomId, teams, stocks } = await setupRoom(app, { stocks: [{ ...THIN_STOCK, depth: 300_000 }, DEEP_STOCK] })
+    const { host, roomId, teams, stocks } = await setupRoom(app, { stocks: [{ ...THIN_STOCK, depth: REPEATING_PRESSURE_DEPTH }, DEEP_STOCK] })
     const filled = order(stocks.THIN!, 'buy', 1234, { limitPrice: 150 })
     await app.inject({ method: 'POST', url: '/api/orders', cookies: teams[0]!, payload: filled })
     await app.inject({ method: 'POST', url: '/api/orders', cookies: teams[0]!, payload: order(stocks.DEEP!, 'short', 777) })

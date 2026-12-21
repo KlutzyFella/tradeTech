@@ -40,6 +40,8 @@ The same image runs unchanged. `fly launch --no-deploy --copy-config` uses `fly.
 | `LOGIN_RATE_LIMIT_MAX` | 10/min per IP and account | Raise for venues with many retries. |
 | `PREVIEW_RATE_LIMIT_PER_SEC` | 10 per team | Order-estimate requests. |
 | `REDIS_URL` | unset | **Required** when running more than one instance, so live signals reach every instance's sockets. Without it, extra replicas fail silently: teams connected to another instance miss price updates. |
+| `ROOM_LOCK_TRACE` | false | Benchmarks only. Set to `true` to time every room-lock transaction and count its SQL round trips. It keeps every sample in memory until shutdown, so never set it in production. |
+| `ROOM_LOCK_TRACE_FILE` | unset | Where the lock trace's JSON goes at shutdown when `ROOM_LOCK_TRACE` is on. Stdout when unset. |
 
 Measured capacity (60 s load tests, every team placing about one order per second, the maximum the rules allow; production image on a developer laptop, 21 Dec, commit `fe3d647`):
 

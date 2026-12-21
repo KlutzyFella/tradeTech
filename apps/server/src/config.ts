@@ -25,8 +25,11 @@ const configSchema = z
   /** Room-wide market refresh signals are coalesced to at most one per this interval. */
   MARKET_SIGNAL_THROTTLE_MS: z.coerce.number().int().min(0).max(5000).default(500),
   TRUST_PROXY: z.enum(['true', 'false']).optional(),
-  /** Set to 1 to time every room-lock transaction and count its SQL round trips; written once at shutdown. */
-  ROOM_LOCK_TRACE: z.enum(['0', '1']).default('0').transform((v) => v === '1'),
+  /**
+   * Benchmarks only: times every room-lock transaction and counts its SQL round trips.
+   * It keeps every sample in memory until shutdown, so never enable it in production.
+   */
+  ROOM_LOCK_TRACE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   /** Where the lock trace summary goes (JSON). Stdout when unset. */
   ROOM_LOCK_TRACE_FILE: z.string().optional(),
   })

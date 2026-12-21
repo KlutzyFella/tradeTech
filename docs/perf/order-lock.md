@@ -16,7 +16,7 @@ Run one 60-second load test against that image:
 apps/server/scripts/bench-order-lock.sh --image tradetech:<tag> --teams 60 --seconds 60 --out-root docs/perf/order-lock/<side>
 ```
 
-Each run starts a fresh Postgres 17 with `pg_stat_statements`, applies the image's migrations, creates the host, and starts the app with `ROOM_LOCK_TRACE=1`. Then it runs `apps/server/scripts/loadtest.ts` and snapshots `pg_stat_statements` and `pg_stat_database`. Last, it stops the app with SIGTERM, which writes the trace, and removes both containers. Pass `--trace 0` to run without tracing. The script's header lists every file a run writes.
+Each run starts a fresh Postgres 17 with `pg_stat_statements`, applies the image's migrations, creates the host, and starts the app with `ROOM_LOCK_TRACE=true`. Then it runs `apps/server/scripts/loadtest.ts` and snapshots `pg_stat_statements` and `pg_stat_database`. Last, it stops the app with SIGTERM, which writes the trace, and removes both containers. Pass `--trace 0` to run without tracing. The script's header lists every file a run writes. Images built before tracing switched from `ROOM_LOCK_TRACE=1` to `ROOM_LOCK_TRACE=true`, the 21 Dec `tradetech:baseline` and `tradetech:unit3` among them, refuse `true` at startup. Rerun those with the harness from a commit before that switch.
 
 Summarise any set of runs:
 

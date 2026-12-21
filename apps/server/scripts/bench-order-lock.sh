@@ -4,7 +4,7 @@
 # --image differs.
 #
 #   git archive <ref> | docker build -q --label tradetech.commit=$(git rev-parse <ref>) -t tradetech:<tag> -
-#   apps/server/scripts/bench-order-lock.sh --image tradetech:<tag> --teams 60 --out-root docs/perf/order-lock/<side>
+#   apps/server/scripts/bench-order-lock.sh --image tradetech:<tag> --teams 60
 #
 # Per run it writes, under <out-root>/<utc>-t<teams>-trace<0|1>/:
 #   meta.json        image, commit label, settings, nproc
@@ -22,13 +22,14 @@
 #   *.cpuprofile     a V8 CPU profile of the server (--cpu-prof only; profiling slows the
 #                    server, so never report latency from a profiled run)
 #
-# The out-root must be under $HOME when Docker is the snap package (it can
+# The out-root defaults to ${XDG_CACHE_HOME:-$HOME/.cache}/tradetech-bench, outside
+# the repo. It must be under $HOME when Docker is the snap package (it can
 # only mount from there). Uses Docker host networking: the app and Postgres
 # listen on localhost ports, so pick free ones with --app-port and --pg-port.
 set -euo pipefail
 
 usage() {
-  sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+  awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
   echo "Options: --image TAG --teams N [--seconds 60] [--trace 1|0] [--cpu-prof] [--out-root DIR] [--app-port 3100] [--pg-port 55499]"
   exit 2
 }
@@ -60,7 +61,7 @@ case "$TRACE" in 0|1) ;; *) echo "--trace must be 0 or 1" >&2; exit 2 ;; esac
 
 SERVER_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 REPO_DIR="$(cd "$SERVER_DIR/../.." && pwd)"
-OUT_ROOT="${OUT_ROOT:-$REPO_DIR/docs/perf/order-lock/runs}"
+OUT_ROOT="${OUT_ROOT:-${XDG_CACHE_HOME:-$HOME/.cache}/tradetech-bench}"
 RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-t${TEAMS}-trace${TRACE}"
 PROFILE_ENV=()
 if [ "$CPU_PROF" = 1 ]; then
@@ -124,7 +125,7 @@ docker run --rm --network host --entrypoint node \
 log 'starting the app'
 docker run -d --name "$APP" --network host -e RUN_MIGRATIONS=false \
   -e DATABASE_URL="$DB_URL" -e TRUST_PROXY=false -e PORT="$APP_PORT" -e WEB_ORIGIN="$BASE_URL" \
-  -e ROOM_LOCK_TRACE="$TRACE" -e ROOM_LOCK_TRACE_FILE=/trace/trace.json \
+  -e ROOM_LOCK_TRACE="$([ "$TRACE" = 1 ] && echo true || echo false)" -e ROOM_LOCK_TRACE_FILE=/trace/trace.json \
   "${PROFILE_ENV[@]}" \
   -v "$OUT:/trace" "$IMAGE" >/dev/null
 wait_for 'app health' 60 curl -sf "$BASE_URL/health"

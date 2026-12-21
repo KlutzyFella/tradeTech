@@ -49,7 +49,7 @@ interface Run {
   loadtest: LoadTest
   pg: PgStats
   statsResetAtMs: number
-  clockRatio: number
+  bootOverWallRatio: number
   rttP50: number
   loadgenCores: number
   appCpu: number[]
@@ -86,13 +86,13 @@ interface Timing {
   loadTestBootClock?: { startS: number; endS: number }
 }
 
-function readTiming(file: string): { statsResetAtMs: number; clockRatio: number } {
+function readTiming(file: string): { statsResetAtMs: number; bootOverWallRatio: number } {
   const t = readJson<Timing>(file)
-  const clockRatio =
+  const bootOverWallRatio =
     t.loadTestWall && t.loadTestBootClock
       ? ((t.loadTestBootClock.endS - t.loadTestBootClock.startS) * 1000) / (t.loadTestWall.endMs - t.loadTestWall.startMs)
       : NaN
-  return { statsResetAtMs: t.statsResetAtMs, clockRatio }
+  return { statsResetAtMs: t.statsResetAtMs, bootOverWallRatio }
 }
 
 function loadRun(dir: string): Run {
@@ -192,12 +192,12 @@ function metrics(run: Run) {
     loopDelayP99: run.trace?.eventLoopDelayMs.p99 ?? NaN,
     // heldMs is monotonic-clock time and the window is wall-clock time; scale the window
     // to monotonic time so a skewed clock doesn't inflate utilisation.
-    lockUtilisation: run.trace ? sum(samples.map((s) => s.heldMs)) / (lt.load.wallMs * (Number.isFinite(run.clockRatio) ? run.clockRatio : 1)) : NaN,
+    lockUtilisation: run.trace ? sum(samples.map((s) => s.heldMs)) / (lt.load.wallMs * (Number.isFinite(run.bootOverWallRatio) ? run.bootOverWallRatio : 1)) : NaN,
     appCpuMedian: quantile(run.appCpu, 50),
     appCpuP90: quantile(run.appCpu, 90),
     pgCpuMedian: quantile(run.pgCpu, 50),
     loadgenCores: run.loadgenCores,
-    clockRatio: run.clockRatio,
+    bootOverWallRatio: run.bootOverWallRatio,
   }
 }
 type Metrics = ReturnType<typeof metrics>
@@ -233,7 +233,7 @@ const COLUMNS: [keyof Metrics, string, number][] = [
   ['appCpuP90', 'app CPU % p90', 0],
   ['pgCpuMedian', 'pg CPU % median', 0],
   ['loadgenCores', 'load-gen cores', 2],
-  ['clockRatio', 'boot/wall clock ratio', 3],
+  ['bootOverWallRatio', 'boot/wall clock ratio', 3],
 ]
 
 function configKey(run: Run): string {
