@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto'
 import type { OrderPreview, OrderTicketInput, PlaceOrder, PlaceOrderResult } from '@tradetech/contracts'
 import { evaluateOrder, type OrderDecision } from '@tradetech/engine'
-import type { Position, PrismaClient, Room, Stock, Team } from '../generated/prisma/client.ts'
+import type { Position, PrismaClient, Stock } from '../generated/prisma/client.ts'
 import { AppError, notFound } from '../http/errors.ts'
 import { tagLockSpan } from '../rooms/lock-trace.ts'
-import { reserveFillCounters, reserveOrderSeq, withRoomLock, type Tx } from '../rooms/room-lock.ts'
+import { reserveFillCounters, reserveOrderSeq, withRoomLock } from '../rooms/room-lock.ts'
 import { parseRoomRules } from '../rooms/rules.ts'
 import { applyFillEffects } from './fills.ts'
 import { quotesFor, stockTradingState } from './market-state.ts'
+import { loadOrderInputs, type OrderInputs } from './order-inputs.ts'
 import { toOrderView } from './views.ts'
 
 const TRADING_STATUSES = new Set(['practice', 'live'])
@@ -24,64 +25,50 @@ function requestHash(ticket: OrderTicketInput): string {
   return createHash('sha256').update(canonical).digest('hex')
 }
 
-interface TradingSnapshot {
-  readonly room: Room
-  readonly team: Team
+interface Judgement {
   readonly stock: Stock
   readonly position: Position | null
   readonly decision: OrderDecision
 }
 
 /**
- * Loads the team's book and evaluates the ticket. Must run inside the room
- * lock to be authoritative. A preview skips the "round running" and news
- * pause gates: it only estimates, and the client shows why trading is shut.
+ * Applies the trading gates and evaluates the ticket. A preview
+ * skips the "round running", news pause and order interval gates: it only
+ * estimates, and the client shows why trading is shut.
  */
-async function evaluate(tx: Tx, ref: TeamRef, ticket: OrderTicketInput, mode: 'place' | 'preview' = 'place'): Promise<TradingSnapshot> {
-  const room = await tx.room.findUniqueOrThrow({ where: { id: ref.roomId } })
-  if (!(mode === 'place' ? TRADING_STATUSES : PREVIEW_STATUSES).has(room.status)) {
+function judge(inputs: OrderInputs, ticket: OrderTicketInput, mode: 'place' | 'preview', now: number): Judgement {
+  if (!(mode === 'place' ? TRADING_STATUSES : PREVIEW_STATUSES).has(inputs.room.status)) {
     throw new AppError(409, 'market_closed', 'Trading is not open right now.')
   }
-  if (mode === 'place') {
-    const running = await tx.round.findFirst({ where: { roomId: ref.roomId, status: 'running' }, select: { id: true } })
-    if (!running) throw new AppError(409, 'market_closed', 'Trading opens when the host starts the round.')
-  }
-  const team = await tx.team.findUniqueOrThrow({ where: { id: ref.teamId } })
-  if (team.status !== 'active') {
-    const message = team.status === 'disqualified' ? 'Your team has been disqualified.' : "Your team can't trade right now. Ask the host."
+  if (mode === 'place' && !inputs.roundRunning) throw new AppError(409, 'market_closed', 'Trading opens when the host starts the round.')
+  if (inputs.team.status !== 'active') {
+    const message = inputs.team.status === 'disqualified' ? 'Your team has been disqualified.' : "Your team can't trade right now. Ask the host."
     throw new AppError(403, 'team_inactive', message)
   }
 
-  const stocks = await tx.stock.findMany({ where: { roomId: ref.roomId } })
-  const stock = stocks.find((s) => s.id.toString() === ticket.stockId)
+  const stock = inputs.stocks.find((s) => s.id.toString() === ticket.stockId)
   if (!stock) throw notFound('Stock')
-  if (mode === 'place' && stock.reopensAt && stock.reopensAt.getTime() > Date.now()) {
+  if (mode === 'place' && stock.reopensAt && stock.reopensAt.getTime() > now) {
     throw new AppError(409, 'news_pause', `${stock.ticker} reopens in a moment after the news — try again shortly.`)
   }
-  const positions = await tx.position.findMany({ where: { teamId: ref.teamId } })
-  const rules = parseRoomRules(room.rules)
+  const rules = parseRoomRules(inputs.room.rules)
 
   const decision = evaluateOrder(
     {
-      cash: Number(team.cashPaise) / 100,
-      positions: new Map(positions.map((p) => [p.stockId.toString(), p.quantity])),
-      quotes: quotesFor(stocks, rules),
+      cash: Number(inputs.team.cashPaise) / 100,
+      positions: new Map(inputs.positions.map((p) => [p.stockId.toString(), p.quantity])),
+      quotes: quotesFor(inputs.stocks, rules),
       stock: stockTradingState(stock),
       rules,
     },
     { stockId: ticket.stockId, intent: ticket.intent, quantity: ticket.quantity, limitPrice: ticket.limitPrice },
   )
-  return { room, team, stock, position: positions.find((p) => p.stockId === stock.id) ?? null, decision }
+  if (mode === 'place') enforceRateLimit(inputs.lastAcceptedAt, rules.minOrderIntervalMs, now)
+  return { stock, position: inputs.positions.find((p) => p.stockId === stock.id) ?? null, decision }
 }
 
-async function enforceRateLimit(tx: Tx, ref: TeamRef, minIntervalMs: number): Promise<void> {
-  if (minIntervalMs <= 0) return
-  const last = await tx.order.findFirst({
-    where: { teamId: ref.teamId },
-    orderBy: { acceptedAt: 'desc' },
-    select: { acceptedAt: true },
-  })
-  if (last && Date.now() - last.acceptedAt.getTime() < minIntervalMs) {
+function enforceRateLimit(lastAcceptedAt: Date | null, minIntervalMs: number, now: number): void {
+  if (minIntervalMs > 0 && lastAcceptedAt && now - lastAcceptedAt.getTime() < minIntervalMs) {
     const seconds = +(minIntervalMs / 1000).toFixed(1)
     const gap = seconds === 1 ? 'second' : `${seconds} seconds`
     throw new AppError(429, 'rate_limited', `One order every ${gap}. Try again in a moment.`)
@@ -96,10 +83,8 @@ async function enforceRateLimit(tx: Tx, ref: TeamRef, minIntervalMs: number): Pr
 export async function placeOrder(db: PrismaClient, ref: TeamRef, input: PlaceOrder): Promise<PlaceOrderResult> {
   const hash = requestHash(input)
   return withRoomLock(db, ref.roomId, 'order', async (tx) => {
-    const prior = await tx.order.findUnique({
-      where: { teamId_requestId: { teamId: ref.teamId, requestId: input.requestId } },
-      include: { stock: { select: { ticker: true } } },
-    })
+    const inputs = await loadOrderInputs(tx, ref, input.requestId)
+    const { prior } = inputs
     if (prior) {
       if (prior.requestHash !== hash) {
         throw new AppError(409, 'idempotency_conflict', 'This request id was already used for a different order.')
@@ -108,9 +93,7 @@ export async function placeOrder(db: PrismaClient, ref: TeamRef, input: PlaceOrd
       return { order: toOrderView(prior), replayed: true }
     }
 
-    const snapshot = await evaluate(tx, ref, input)
-    await enforceRateLimit(tx, ref, parseRoomRules(snapshot.room.rules).minOrderIntervalMs)
-    const { decision, stock, position } = snapshot
+    const { decision, stock, position } = judge(inputs, input, 'place', Date.now())
     const sign = input.intent === 'buy' || input.intent === 'cover' ? 1 : -1
     const columns = {
       roomId: ref.roomId,
@@ -149,7 +132,7 @@ export async function placeOrder(db: PrismaClient, ref: TeamRef, input: PlaceOrd
 
 /** Estimates an order against current state without persisting anything. */
 export async function previewOrder(db: PrismaClient, ref: TeamRef, ticket: OrderTicketInput): Promise<OrderPreview> {
-  const { decision } = await db.$transaction((tx) => evaluate(tx, ref, ticket, 'preview'))
+  const { decision } = judge(await loadOrderInputs(db, ref), ticket, 'preview', Date.now())
   if (!decision.ok) {
     return {
       ok: false,

@@ -3,8 +3,9 @@ import type { PlaceOrder } from '@tradetech/contracts'
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { tickRoom } from '../src/rounds/ticker.ts'
+import { loadOrderInputs } from '../src/trading/order-inputs.ts'
 import { placeOrder } from '../src/trading/order-service.ts'
-import { buildTestApp, DEEP_STOCK, order, resetDatabase, roundAction, setupRoom } from './helpers.ts'
+import { buildTestApp, DEEP_STOCK, order, resetDatabase, roundAction, setupRoom, THIN_STOCK } from './helpers.ts'
 
 let app: FastifyInstance
 
@@ -291,6 +292,48 @@ describe('order gates, in the order they run', () => {
     expect(refusal(await place(teams[0]!, order(stocks.THIN!, 'sell', 5)))).toMatchObject({ status: 429, code: 'rate_limited' })
     expect(await app.db.order.count()).toBe(1)
     expect((await place(teams[1]!, order(stocks.THIN!, 'buy', 1))).json().data.order.status).toBe('filled')
+  })
+})
+
+describe('order inputs', () => {
+  it('reads the same rows, to the last bit, as the Prisma models', async () => {
+    // A depth of 3 lakh makes pressure a repeating fraction, so a lossy float would show.
+    const { host, roomId, teams, stocks } = await setupRoom(app, { stocks: [{ ...THIN_STOCK, depth: 300_000 }, DEEP_STOCK] })
+    const filled = order(stocks.THIN!, 'buy', 1234, { limitPrice: 150 })
+    await app.inject({ method: 'POST', url: '/api/orders', cookies: teams[0]!, payload: filled })
+    await app.inject({ method: 'POST', url: '/api/orders', cookies: teams[0]!, payload: order(stocks.DEEP!, 'short', 777) })
+    const rejected = order(stocks.DEEP!, 'sell', 5)
+    await app.inject({ method: 'POST', url: '/api/orders', cookies: teams[0]!, payload: rejected })
+    const news = { headline: 'Shock', kind: 'mechanical', impacts: { [stocks.THIN!]: 0.0371 }, mode: 'publish' }
+    await app.inject({ method: 'POST', url: `/api/host/rooms/${roomId}/news`, cookies: host, payload: news })
+
+    const id = BigInt(roomId)
+    const team = await app.db.team.findFirstOrThrow({ where: { roomId: id } })
+    const ref = { roomId: id, teamId: team.id }
+    const room = await app.db.room.findUniqueOrThrow({ where: { id } })
+    const byId = <T extends { id: bigint }>(rows: readonly T[]) => [...rows].sort((a, b) => Number(a.id - b.id))
+    const byStock = <T extends { stockId: bigint }>(rows: readonly T[]) => [...rows].sort((a, b) => Number(a.stockId - b.stockId))
+    const prior = (requestId: unknown) =>
+      app.db.order.findUniqueOrThrow({
+        where: { teamId_requestId: { teamId: team.id, requestId: requestId as string } },
+        include: { stock: { select: { ticker: true } } },
+      })
+    const expected = {
+      room: { status: room.status, rules: room.rules },
+      roundRunning: true,
+      team: { status: team.status, cashPaise: team.cashPaise },
+      stocks: byId(await app.db.stock.findMany({ where: { roomId: id } })),
+      positions: byStock(await app.db.position.findMany({ where: { teamId: team.id } })),
+      lastAcceptedAt: (await app.db.order.findFirstOrThrow({ where: { teamId: team.id }, orderBy: { acceptedAt: 'desc' } })).acceptedAt,
+    }
+    expect(expected.stocks.some((s) => s.reopensAt !== null && s.pressure !== 0)).toBe(true)
+
+    for (const requestId of [filled.requestId, rejected.requestId]) {
+      const inputs = await loadOrderInputs(app.db, ref, requestId as string)
+      expect({ ...inputs, stocks: byId(inputs.stocks), positions: byStock(inputs.positions) }).toStrictEqual({ ...expected, prior: await prior(requestId) })
+    }
+    expect((await loadOrderInputs(app.db, ref)).prior).toBeNull()
+    expect((await loadOrderInputs(app.db, ref, randomUUID())).prior).toBeNull()
   })
 })
 
