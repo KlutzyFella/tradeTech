@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import type { FastifyInstance } from 'fastify'
+import type { PlaceOrder } from '@tradetech/contracts'
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { tickRoom } from '../src/rounds/ticker.ts'
-import { buildTestApp, DEEP_STOCK, order, resetDatabase, setupRoom } from './helpers.ts'
+import { placeOrder } from '../src/trading/order-service.ts'
+import { buildTestApp, DEEP_STOCK, order, resetDatabase, roundAction, setupRoom } from './helpers.ts'
 
 let app: FastifyInstance
 
@@ -193,6 +195,102 @@ describe('placing orders', () => {
     const mine = (await app.inject({ method: 'GET', url: '/api/orders', cookies: teams[0]! })).json().data
     expect(mine).toHaveLength(1)
     expect(mine[0].quantity).toBe(1)
+  })
+})
+
+describe('order gates, in the order they run', () => {
+  const place = (team: Record<string, string>, payload: Record<string, unknown>) =>
+    app.inject({ method: 'POST', url: '/api/orders', cookies: team, payload })
+  const preview = (team: Record<string, string>, { requestId: _, ...ticket }: Record<string, unknown>) =>
+    app.inject({ method: 'POST', url: '/api/orders/preview', cookies: team, payload: ticket })
+  const refusal = (response: LightMyRequestResponse) => ({ status: response.statusCode, ...response.json().error })
+  const SLOW = { rules: { minOrderIntervalMs: 60_000 } }
+
+  it('replays a stored order, or refuses a changed body, before any other check', async () => {
+    const { host, roomId, teams, stocks } = await setupRoom(app, SLOW)
+    const payload = order(stocks.THIN!, 'buy', 100)
+    const first = await place(teams[0]!, payload)
+    await roundAction(app, host, roomId, 'pause')
+
+    const retry = await place(teams[0]!, payload)
+    expect(retry.statusCode).toBe(200)
+    expect(retry.json().data).toEqual({ replayed: true, order: first.json().data.order })
+    expect(refusal(await place(teams[0]!, { ...payload, quantity: 200 }))).toEqual({
+      status: 409,
+      code: 'idempotency_conflict',
+      message: 'This request id was already used for a different order.',
+    })
+  })
+
+  it('names why the market is closed: the room first, then the round', async () => {
+    const draft = await setupRoom(app, { status: 'draft' })
+    expect(refusal(await place(draft.teams[0]!, order(draft.stocks.THIN!, 'buy', 1)))).toEqual({
+      status: 409,
+      code: 'market_closed',
+      message: 'Trading is not open right now.',
+    })
+    const noRound = await setupRoom(app, { code: 'TEST02', round: false })
+    expect(refusal(await place(noRound.teams[0]!, order(noRound.stocks.THIN!, 'buy', 1)))).toEqual({
+      status: 409,
+      code: 'market_closed',
+      message: 'Trading opens when the host starts the round.',
+    })
+  })
+
+  it('refuses a frozen team once the market is open, for orders and estimates', async () => {
+    const { host, roomId, teams, stocks } = await setupRoom(app)
+    await app.db.team.updateMany({ where: { roomId: BigInt(roomId) }, data: { status: 'frozen' } })
+    const frozen = { status: 403, code: 'team_inactive', message: "Your team can't trade right now. Ask the host." }
+    expect(refusal(await place(teams[0]!, order(stocks.THIN!, 'buy', 1)))).toEqual(frozen)
+    expect(refusal(await preview(teams[0]!, order(stocks.THIN!, 'buy', 1)))).toEqual(frozen)
+
+    await roundAction(app, host, roomId, 'pause')
+    expect(refusal(await place(teams[0]!, order(stocks.THIN!, 'buy', 1)))).toMatchObject({ code: 'market_closed' })
+  })
+
+  it('tells a team disqualified after its session was checked that it is disqualified', async () => {
+    const { roomId, stocks } = await setupRoom(app)
+    const team = await app.db.team.findFirstOrThrow({ where: { roomId: BigInt(roomId) } })
+    await app.db.team.update({ where: { id: team.id }, data: { status: 'disqualified' } })
+    const ref = { roomId: BigInt(roomId), teamId: team.id }
+    await expect(placeOrder(app.db, ref, order(stocks.THIN!, 'buy', 1) as PlaceOrder)).rejects.toMatchObject({
+      statusCode: 403,
+      code: 'team_inactive',
+      message: 'Your team has been disqualified.',
+    })
+  })
+
+  it('404s a stock from another room before rate limiting', async () => {
+    const { teams, stocks } = await setupRoom(app, SLOW)
+    const other = await setupRoom(app, { code: 'TEST02' })
+    await place(teams[0]!, order(stocks.DEEP!, 'buy', 1))
+    const missing = { status: 404, code: 'not_found', message: 'Stock not found' }
+    expect(refusal(await place(teams[0]!, order(other.stocks.THIN!, 'buy', 1)))).toEqual(missing)
+    expect(refusal(await preview(teams[0]!, order(other.stocks.THIN!, 'buy', 1)))).toEqual(missing)
+  })
+
+  it('pauses a stock after news before rate limiting, and still estimates it', async () => {
+    const { host, roomId, teams, stocks } = await setupRoom(app, SLOW)
+    await place(teams[0]!, order(stocks.DEEP!, 'buy', 1))
+    const news = { headline: 'Shock', kind: 'mechanical', impacts: { [stocks.THIN!]: 0.05 }, mode: 'publish' }
+    await app.inject({ method: 'POST', url: `/api/host/rooms/${roomId}/news`, cookies: host, payload: news })
+
+    expect(refusal(await place(teams[0]!, order(stocks.THIN!, 'buy', 1)))).toEqual({
+      status: 409,
+      code: 'news_pause',
+      message: 'THIN reopens in a moment after the news — try again shortly.',
+    })
+    expect(refusal(await place(teams[0]!, order(stocks.DEEP!, 'buy', 1)))).toMatchObject({ status: 429, code: 'rate_limited' })
+    expect((await preview(teams[0]!, order(stocks.THIN!, 'buy', 1))).json().data).toMatchObject({ ok: true })
+  })
+
+  it('counts a persisted rejection toward the interval, per team, before judging the next order', async () => {
+    const { teams, stocks } = await setupRoom(app, { ...SLOW, teams: 2 })
+    expect((await place(teams[0]!, order(stocks.THIN!, 'sell', 5))).json().data.order.status).toBe('rejected')
+    expect(refusal(await place(teams[0]!, order(stocks.THIN!, 'buy', 1)))).toMatchObject({ status: 429, code: 'rate_limited' })
+    expect(refusal(await place(teams[0]!, order(stocks.THIN!, 'sell', 5)))).toMatchObject({ status: 429, code: 'rate_limited' })
+    expect(await app.db.order.count()).toBe(1)
+    expect((await place(teams[1]!, order(stocks.THIN!, 'buy', 1))).json().data.order.status).toBe('filled')
   })
 })
 
