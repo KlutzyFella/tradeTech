@@ -87,11 +87,23 @@ Then the baseline. Before running, write down the claim and the noise floor (`be
 
 Expected: about 20 → 15 round trips. Re-run unit 0, the full server suite, and one 60-team load run.
 
+**Result: done in `30d4da4`.** A traced local run counted 18 statements inside the lock for a filled order instead of 23, and 12 instead of 14 for a rule rejection. Unit 2 was not measured on its own in the A/B. The A/B measured units 2 and 3 together (see unit 3).
+
 ### Unit 3: do it less (merge reads)
 
 Fold #3 to #9 (prior order, room, running round, team, stocks, positions, last `acceptedAt`) into one statement issued after the lock: one `$queryRaw` with `json_agg` subqueries, parsed at the boundary into the same `Room`, `Team`, `Stock`, `Position` shapes `evaluate` uses today, so the engine call does not change. Run `pstack:architect` on the query's shape before writing it.
 
 Expected: about 15 → 9 round trips. Re-run unit 0, the suite, and a load run.
+
+**Result: done in `fe3d647`.** Measured in the interleaved A/B of 21 Dec (quiet host state, 4 to 5 runs per side), units 2 and 3 together give these results:
+
+- A filled order sends 12 statements inside the lock instead of 23, and a rule rejection sends 6 instead of 14.
+- At 60 teams, order p95 fell from 349 ms to 213 ms and p50 from 197 ms to 63 ms. Lock held p50 for a filled order fell from 16.7 ms to 10.8 ms, and lock utilisation from 0.94 to 0.66.
+- At 20 teams, order p95 fell from 98 ms to 71 ms and lock held p50 from 18.8 ms to 13.5 ms.
+- Errors stayed at 0 and the outcome mix is unchanged. Every one of these moved by more than its run-to-run range.
+- At 60 teams the limiter moved from the room lock to the Node process. The app container uses 92% of one core, and a profiled run showed the main thread 85% busy. At 150 teams the lock is again 95% busy, at 51 to 61 orders/s.
+
+The tables and evidence are in [docs/perf/order-lock.md](../perf/order-lock.md).
 
 ### Unit 4: do it when they're not looking (only if unit 1 shows pool or lock wait matters)
 
@@ -102,12 +114,22 @@ Expected: about 15 → 9 round trips. Re-run unit 0, the suite, and a load run.
 
 Merge the write phase (order insert, stock, team, position upsert, price point, room counters, room event, ledger) into one statement with data-modifying CTEs. That gets close to the five-round-trip floor, but it is raw SQL replacing typed Prisma writes. Run `pstack:interrogate` on it first, and stop at unit 4 if the target is already met.
 
+### Decision on units 4 and 5 after the A/B: not warranted now
+
+At 20 teams order p95 is 71 ms and nothing saturates. At 60 teams p95 is 213 ms with no errors, and the order rate is the load test's pacing limit. The limiter at 60 teams is the Node process, not the lock, which is 66% busy.
+
+- Unit 4 reduces neither Node CPU nor lock held time. It would take pool wait out of order and refetch latency (pool wait p95 66 ms at 60 teams, about 0.9 s at 150). Do it only if refetch latency at 60 or more teams becomes a problem, or before running rooms above 60 teams.
+- Unit 5 would cut the 12 statements to about 5. The A/B shows that when units 2 and 3 halved the statements, the Node part of the hold fell only 15 to 30%. Unit 5 would therefore shorten the hold by less than its statement count suggests, and it replaces typed Prisma writes with raw SQL.
+- If rooms above 60 teams become a goal, measure where the Node process spends its time first. About 82% of the statements an order causes, 57 per order, run outside the lock as refetch reads and session lookups. The refetch path is likely the larger lever on Node CPU. That is inferred from statement counts, not profiled.
+
 ### Unit 6: after numbers, note, PR
 
 - Rerun the exact baseline protocol, alternating old and new builds (A, B, A, B) so drift hits both sides. Five runs per side per team count.
 - Write `docs/perf/order-lock.md`: before and after table, run count, range, the limiter on each side, round trips per order from both counters, and the concurrency note (below). Update the capacity table in `docs/runbook.md`, including 150 teams once.
 - `pnpm test`, `pnpm typecheck`, and Playwright at both sizes, `e2e/a11y.spec.ts` included.
 - `/deslop`, then `pstack:no-comments`, then `pstack:thermos` on the branch, then open the PR with the primary number in the body.
+
+**Status (21 Dec).** The interleaved A/B, the perf page and the runbook update are done. Two before runs were lost to host suspends, so the quiet set has 4 runs per side at 20 teams, and 4 before and 5 after at 60 teams. `pnpm test`, `pnpm typecheck` and Playwright at both sizes, `e2e/a11y.spec.ts` included, pass at `fe3d647`. The review passes and the PR remain.
 
 ## The concurrency note (draft, to confirm against the final code)
 
@@ -116,6 +138,8 @@ Two orders for one room that arrive together each open a transaction and call `p
 ## Target, written before measuring
 
 Lock held per filled order at least halved, round trips per filled order at or under 9, and 60-team p95 at or under half of today's, with zero errors and the same refusal mix. If the run-to-run range is wider than the change, the verdict is inconclusive, not a win.
+
+**Against the target (A/B, 21 Dec).** The change is a clear improvement, but it misses the target as written. Lock held p50 for a filled order fell 35% at 60 teams and 28% at 20 teams, short of halved. A filled order makes 12.2 round trips, above the target of 9. The 60-team order p95 fell 39%, short of half. Errors stayed at 0 and the refusal mix is unchanged. The target assumed the whole hold cost scaled with the statement count. The Node part of the hold did not shrink in proportion.
 
 ## Perf issue playbook (verbatim checklist)
 

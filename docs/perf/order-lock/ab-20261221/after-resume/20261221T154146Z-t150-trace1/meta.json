@@ -1,0 +1,13 @@
+{
+  "runId": "20261221T154146Z-t150-trace1",
+  "image": "tradetech:unit3",
+  "imageId": "sha256:57aea492231a6c823fe917fd132cfef9629773954d37ea917bc67da353938d02",
+  "commit": "fe3d64773e7c46c78059a0dcfc81d2aa312cca87",
+  "teams": 150,
+  "seconds": 60,
+  "trace": 1,
+  "cpuProfile": 0,
+  "databasePoolMax": "image default (DATABASE_POOL_MAX unset)",
+  "nproc": 16,
+  "startedAt": "2026-12-21T15:41:53Z"
+}

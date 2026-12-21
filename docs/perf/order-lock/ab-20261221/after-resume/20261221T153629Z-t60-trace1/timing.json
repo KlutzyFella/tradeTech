@@ -1,0 +1,5 @@
+{
+  "statsResetAtMs": 1797867399998,
+  "loadTestWall": { "startMs": 1797867400003, "endMs": 1797867467129 },
+  "loadTestBootClock": { "startS": 19394.80, "endS": 19461.92 }
+}

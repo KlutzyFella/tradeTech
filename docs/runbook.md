@@ -41,18 +41,21 @@ The same image runs unchanged. `fly launch --no-deploy --copy-config` uses `fly.
 | `PREVIEW_RATE_LIMIT_PER_SEC` | 10 per team | Order-estimate requests. |
 | `REDIS_URL` | unset | **Required** when running more than one instance, so live signals reach every instance's sockets. Without it, extra replicas fail silently: teams connected to another instance miss price updates. |
 
-Measured capacity (60 s load tests, every team placing one order per second, the maximum the rules allow; production image on a developer laptop):
+Measured capacity (60 s load tests, every team placing about one order per second, the maximum the rules allow; production image on a developer laptop, 21 Dec, commit `fe3d647`):
 
-| Teams per room | Order p95 | Errors | Clock drift |
-|---|---|---|---|
-| 20 | 113 ms | 0 | under 10 ms |
-| 60 | 455 ms | 0 | under 10 ms |
-| 150 | ~2 s (saturated) | 0 | under 10 ms |
+| Teams per room | Orders/s | Order p50 | Order p95 | Errors | Clock drift |
+|---|---|---|---|---|---|
+| 20 | 17 | 27 ms | 71 ms | 0 | under 35 ms |
+| 60 | 49 | 63 ms | 213 ms | 0 | under 35 ms |
+| 150 | 51 to 61 (saturated) | 1.3 to 1.7 s | 1.7 to 2.2 s | 0 | under 35 ms |
 
-The ceiling is the per-room single writer (ADR 0002): about 50 orders/s per room. Rooms are independent of each other. To go well past that within one room, shorten the locked order transaction (merge its round-trips). More hardware won't help. Re-measure with the command below (it refuses non-local targets without `--i-know-this-writes-data`, because it creates a room and teams):
+The 20- and 60-team rows are medians of 4 and 5 runs. The 150-team row is 2 runs on a busier host. At 60 teams the order rate is the load test's own pacing limit, not the server's.
+
+The ceiling is still the per-room single writer (ADR 0002): about 50 to 60 orders/s per room. Rooms are independent of each other. A filled order now sends 12 statements inside the lock instead of 23 and holds it about 11 ms at p50. Most of that hold is time in the Node process, not network or Postgres. That time is Prisma, the pg driver, and other requests that share the event loop. At 60 teams the lock is 66% busy, and in a profiled run the Node main thread was 85% busy, so the Node process saturates first. Extra cores won't help, because both the lock and the main thread do one thing at a time. The before and after numbers and the limiter evidence are in [docs/perf/order-lock.md](perf/order-lock.md). Re-measure with the command below (it refuses non-local targets without `--i-know-this-writes-data`, because it creates a room and teams):
 ```bash
 BASE_URL=https://<domain> HOST_EMAIL=... HOST_PASSWORD=... pnpm --filter @tradetech/server loadtest --teams 60 --seconds 60
 ```
+To compare two builds on one machine, use `apps/server/scripts/bench-order-lock.sh` as described in that page.
 
 ## Suggested one-hour format (20 teams)
 

@@ -1,0 +1,13 @@
+{
+  "runId": "20261221T074956Z-t60-trace1",
+  "image": "tradetech:baseline",
+  "imageId": "sha256:4218cb222b059165493fd2458dc2626eb48f2175260831de459c44f0f9f5f8ad",
+  "commit": "f8e98b6c79e352f5a4f76896b99c97b5e8d903e5",
+  "teams": 60,
+  "seconds": 60,
+  "trace": 1,
+  "cpuProfile": 0,
+  "databasePoolMax": "image default (DATABASE_POOL_MAX unset)",
+  "nproc": 16,
+  "startedAt": "2026-12-21T07:50:03Z"
+}
