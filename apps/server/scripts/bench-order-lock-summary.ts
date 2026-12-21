@@ -135,9 +135,13 @@ function quantile(xs: readonly number[], p: number): number {
 const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0)
 const fmt = (n: number, digits = 1): string => (Number.isFinite(n) ? n.toFixed(digits) : 'n/a')
 
-/** Collapses Prisma's and pg_stat_statements' spellings of one statement to the same key. */
+/**
+ * Collapses Prisma's and pg_stat_statements' spellings of one statement to the same key.
+ * pg_stat_statements turns string literals into parameters, as in $queryRaw's 'running'.
+ */
 const normalise = (sql: string): string =>
   sql
+    .replace(/'(?:[^']|'')*'/g, '?')
     .replace(/\$\d+/g, '?')
     .replace(/\b\d+\b/g, '?')
     .replace(/\s+/g, ' ')
