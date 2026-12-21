@@ -24,8 +24,11 @@ describe('room lock trace', () => {
 
     expect(filled).toBe('ok')
     const summary = lockTraceSummary()
-    expect(Object.keys(summary?.groups ?? {})).toEqual(['order:filled', 'order:rolled_back:rate_limited', 'tick:rolled_back:error'])
-    expect(summary?.samples.map((s) => s.outcome)).toEqual(['committed', 'rolled_back', 'rolled_back'])
+    expect(summary?.samples.map((s) => [s.group, s.outcome])).toEqual([
+      ['order:filled', 'committed'],
+      ['order:rolled_back:rate_limited', 'rolled_back'],
+      ['tick:rolled_back:error', 'rolled_back'],
+    ])
     for (const s of summary?.samples ?? []) {
       expect(s.heldMs).toBeLessThanOrEqual(s.totalMs)
       expect(s.startedAtMs).toBeGreaterThanOrEqual(before - 1)

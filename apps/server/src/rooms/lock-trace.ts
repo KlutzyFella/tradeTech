@@ -128,34 +128,10 @@ export function countingPool(config: pg.PoolConfig): pg.Pool {
   return pool
 }
 
-const PHASES = ['poolWaitMs', 'beginMs', 'lockWaitMs', 'workMs', 'commitMs', 'heldMs', 'totalMs'] as const
-
-function percentile(sorted: readonly number[], p: number): number {
-  if (sorted.length === 0) return 0
-  return sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)]!
-}
-
-const round2 = (n: number): number => Math.round(n * 100) / 100
-
-function groupStats(samples: readonly LockSample[]) {
-  const phases = Object.fromEntries(
-    PHASES.map((phase) => {
-      const sorted = samples.map((s) => s[phase]).sort((a, b) => a - b)
-      return [phase, { p50: round2(percentile(sorted, 50)), p95: round2(percentile(sorted, 95)), p99: round2(percentile(sorted, 99)), max: round2(sorted.at(-1) ?? 0) }]
-    }),
-  )
-  const roundTripCounts: Record<string, number> = {}
-  for (const s of samples) roundTripCounts[s.roundTrips] = (roundTripCounts[s.roundTrips] ?? 0) + 1
-  const totalRoundTrips = samples.reduce((sum, s) => sum + s.roundTrips, 0)
-  return { count: samples.length, roundTrips: { mean: round2(totalRoundTrips / samples.length), distribution: roundTripCounts }, ...phases }
-}
-
 export function lockTraceSummary() {
   if (!state) return undefined
   const endedAt = new Date()
-  const byGroup = new Map<string, LockSample[]>()
-  for (const s of state.samples) byGroup.set(s.group, [...(byGroup.get(s.group) ?? []), s])
-  const ms = (ns: number): number => round2(Math.max(0, ns / 1e6 - LOOP_SAMPLE_MS))
+  const ms = (ns: number): number => Math.max(0, ns / 1e6 - LOOP_SAMPLE_MS)
   return {
     window: { startedAt: state.startedAt.toISOString(), endedAt: endedAt.toISOString(), wallMs: endedAt.getTime() - state.startedAt.getTime() },
     eventLoopDelayMs: {
@@ -164,7 +140,6 @@ export function lockTraceSummary() {
       max: ms(state.loopDelay.max),
       mean: ms(state.loopDelay.mean),
     },
-    groups: Object.fromEntries([...byGroup].sort(([a], [b]) => a.localeCompare(b)).map(([group, samples]) => [group, groupStats(samples)])),
     statementExamples: Object.fromEntries(state.examples),
     samples: state.samples,
   }

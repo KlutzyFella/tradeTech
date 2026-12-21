@@ -12,16 +12,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-
-interface Sample {
-  group: string
-  startedAtMs: number
-  poolWaitMs: number
-  lockWaitMs: number
-  heldMs: number
-  totalMs: number
-  roundTrips: number
-}
+import type { LockSample as Sample } from '../src/rooms/lock-trace.ts'
 
 interface Trace {
   eventLoopDelayMs: { p50: number; p99: number; max: number }
