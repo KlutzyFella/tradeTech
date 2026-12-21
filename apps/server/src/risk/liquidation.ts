@@ -45,7 +45,7 @@ export async function enforceMaintenance(tx: Tx, roomId: bigint, now: Date): Pro
         continue
       }
       const fill = closingFill(stockQuote(stock, rules), position.quantity)
-      const result = await recordForcedFill(tx, { roomId, teamId: team.id }, stock, fill)
+      const result = await recordForcedFill(tx, { roomId, teamId: team.id, stock, position }, fill)
       stocks.set(stock.id, result.stock)
       cash += fill.cashDeltaPaise
       closed += 1

@@ -1,5 +1,5 @@
 import type { PricePoint } from '@tradetech/contracts'
-import type { PrismaClient } from '../generated/prisma/client.ts'
+import type { PrismaClient, Stock } from '../generated/prisma/client.ts'
 import type { Tx } from '../rooms/room-lock.ts'
 import { stockMid } from '../trading/market-state.ts'
 
@@ -14,8 +14,13 @@ type Db = PrismaClient | Tx
 /** Records current mid-prices (all stocks, or just `stockIds`). Caller holds the room lock. */
 export async function recordPrices(tx: Tx, roomId: bigint, at: Date, stockIds?: readonly bigint[]): Promise<void> {
   const stocks = await tx.stock.findMany({ where: { roomId, ...(stockIds ? { id: { in: [...stockIds] } } : {}) } })
+  await recordPricesOf(tx, stocks, at)
+}
+
+/** Records the mid-prices of stock rows already read or written under the room lock. */
+export async function recordPricesOf(tx: Tx, stocks: readonly Stock[], at: Date): Promise<void> {
   if (stocks.length === 0) return
-  await tx.pricePoint.createMany({ data: stocks.map((s) => ({ roomId, stockId: s.id, at, mid: stockMid(s) })) })
+  await tx.pricePoint.createMany({ data: stocks.map((s) => ({ roomId: s.roomId, stockId: s.id, at, mid: stockMid(s) })) })
 }
 
 /** Samples all prices if the last point for this room is at least PRICE_SAMPLE_MS old. */

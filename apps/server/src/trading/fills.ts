@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { OrderIntent } from '@tradetech/contracts'
 import { applyFillToPosition, pressureAfter } from '@tradetech/engine'
-import type { Order, Stock } from '../generated/prisma/client.ts'
-import { recordPrices } from '../market/price-history.ts'
-import { appendRoomEvent, type Tx } from '../rooms/room-lock.ts'
+import type { Order, Position, Stock } from '../generated/prisma/client.ts'
+import { recordPricesOf } from '../market/price-history.ts'
+import { insertRoomEvent, reserveFillCounters, type EventSlot, type Tx } from '../rooms/room-lock.ts'
 
 export interface FillEffects {
   readonly signedQuantity: number
@@ -12,25 +12,29 @@ export interface FillEffects {
   readonly borrowDelta: number
 }
 
-/** Takes the room's next acceptance sequence number. Caller holds the room lock. */
-export async function nextAcceptSeq(tx: Tx, roomId: bigint): Promise<bigint> {
-  const room = await tx.room.update({ where: { id: roomId }, data: { nextOrderSeq: { increment: 1 } }, select: { nextOrderSeq: true } })
-  return room.nextOrderSeq - 1n
+/** Who fills what, as read under the room lock that is still held. */
+export interface FillTarget {
+  readonly roomId: bigint
+  readonly teamId: bigint
+  readonly stock: Stock
+  /** The team's current position row in `stock`, or null if it never held it. */
+  readonly position: Position | null
 }
 
 /**
  * Applies a fill's effects atomically: dealer pressure and borrow on the
  * stock, team cash, the position's basis and realized P&L, a ledger posting
- * and a public quote event. Caller holds the room lock.
+ * and a public quote event at `event`. Caller holds the room lock.
  */
 export async function applyFillEffects(
   tx: Tx,
-  ref: { roomId: bigint; teamId: bigint },
-  stock: Stock,
+  target: FillTarget,
+  event: EventSlot,
   fill: FillEffects,
   orderId: bigint,
   cause: 'fill' | 'liquidation',
 ): Promise<Stock> {
+  const { roomId, teamId, stock } = target
   const updated = await tx.stock.update({
     where: { id: stock.id },
     data: {
@@ -38,50 +42,43 @@ export async function applyFillEffects(
       borrowUsed: { increment: fill.borrowDelta },
     },
   })
-  await tx.team.update({ where: { id: ref.teamId }, data: { cashPaise: { increment: fill.cashDeltaPaise } } })
+  await tx.team.update({ where: { id: teamId }, data: { cashPaise: { increment: fill.cashDeltaPaise } } })
   // The chart shows the move the moment it happens, not at the next sample.
-  await recordPrices(tx, ref.roomId, new Date(), [stock.id])
+  await recordPricesOf(tx, [updated], new Date())
 
-  const key = { teamId_stockId: { teamId: ref.teamId, stockId: stock.id } }
-  const existing = await tx.position.findUnique({ where: key })
   const next = applyFillToPosition(
-    existing ?? { quantity: 0, costBasisPaise: 0n, realizedPnlPaise: 0n },
+    target.position ?? { quantity: 0, costBasisPaise: 0n, realizedPnlPaise: 0n },
     fill.signedQuantity,
     fill.cashDeltaPaise,
   )
   await tx.position.upsert({
-    where: key,
-    create: { roomId: ref.roomId, teamId: ref.teamId, stockId: stock.id, ...next },
+    where: { teamId_stockId: { teamId, stockId: stock.id } },
+    create: { roomId, teamId, stockId: stock.id, ...next },
     update: next,
   })
-  const event = await appendRoomEvent(tx, ref.roomId, {
-    type: 'quote',
-    payload: { stockId: stock.id.toString(), mid: fill.midAfter },
-    isPublic: true,
-    marketChanged: true,
-  })
+  await insertRoomEvent(tx, roomId, event, { type: 'quote', payload: { stockId: stock.id.toString(), mid: fill.midAfter }, isPublic: true })
   await tx.ledgerEntry.create({
-    data: { roomId: ref.roomId, teamId: ref.teamId, amountPaise: fill.cashDeltaPaise, cause, orderId, eventOffset: event.offset },
+    data: { roomId, teamId, amountPaise: fill.cashDeltaPaise, cause, orderId, eventOffset: event.offset },
   })
   return updated
 }
 
-/** Records a server-initiated (liquidation) order and applies its fill. */
+/** Records a server-initiated (liquidation) order that closes `target.position`, and applies its fill. */
 export async function recordForcedFill(
   tx: Tx,
-  ref: { roomId: bigint; teamId: bigint },
-  stock: Stock,
+  target: FillTarget & { readonly position: Position },
   fill: FillEffects & { averagePrice: number },
 ): Promise<{ order: Order; stock: Stock }> {
   const intent: OrderIntent = fill.signedQuantity > 0 ? 'cover' : 'sell'
+  const { acceptSeq, event } = await reserveFillCounters(tx, target.roomId)
   const order = await tx.order.create({
     data: {
-      roomId: ref.roomId,
-      teamId: ref.teamId,
-      stockId: stock.id,
+      roomId: target.roomId,
+      teamId: target.teamId,
+      stockId: target.stock.id,
       requestId: randomUUID(),
       requestHash: 'liquidation',
-      acceptSeq: await nextAcceptSeq(tx, ref.roomId),
+      acceptSeq,
       intent,
       quantity: fill.signedQuantity,
       status: 'filled',
@@ -89,5 +86,5 @@ export async function recordForcedFill(
       costPaise: -fill.cashDeltaPaise,
     },
   })
-  return { order, stock: await applyFillEffects(tx, ref, stock, fill, order.id, 'liquidation') }
+  return { order, stock: await applyFillEffects(tx, target, event, fill, order.id, 'liquidation') }
 }

@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import type { OrderPreview, OrderTicketInput, PlaceOrder, PlaceOrderResult } from '@tradetech/contracts'
 import { evaluateOrder, type OrderDecision } from '@tradetech/engine'
-import type { PrismaClient, Room, Stock, Team } from '../generated/prisma/client.ts'
+import type { Position, PrismaClient, Room, Stock, Team } from '../generated/prisma/client.ts'
 import { AppError, notFound } from '../http/errors.ts'
 import { tagLockSpan } from '../rooms/lock-trace.ts'
-import { withRoomLock, type Tx } from '../rooms/room-lock.ts'
+import { reserveFillCounters, reserveOrderSeq, withRoomLock, type Tx } from '../rooms/room-lock.ts'
 import { parseRoomRules } from '../rooms/rules.ts'
-import { applyFillEffects, nextAcceptSeq } from './fills.ts'
+import { applyFillEffects } from './fills.ts'
 import { quotesFor, stockTradingState } from './market-state.ts'
 import { toOrderView } from './views.ts'
 
@@ -28,6 +28,7 @@ interface TradingSnapshot {
   readonly room: Room
   readonly team: Team
   readonly stock: Stock
+  readonly position: Position | null
   readonly decision: OrderDecision
 }
 
@@ -70,7 +71,7 @@ async function evaluate(tx: Tx, ref: TeamRef, ticket: OrderTicketInput, mode: 'p
     },
     { stockId: ticket.stockId, intent: ticket.intent, quantity: ticket.quantity, limitPrice: ticket.limitPrice },
   )
-  return { room, team, stock, decision }
+  return { room, team, stock, position: positions.find((p) => p.stockId === stock.id) ?? null, decision }
 }
 
 async function enforceRateLimit(tx: Tx, ref: TeamRef, minIntervalMs: number): Promise<void> {
@@ -109,31 +110,40 @@ export async function placeOrder(db: PrismaClient, ref: TeamRef, input: PlaceOrd
 
     const snapshot = await evaluate(tx, ref, input)
     await enforceRateLimit(tx, ref, parseRoomRules(snapshot.room.rules).minOrderIntervalMs)
-    const { decision, stock } = snapshot
+    const { decision, stock, position } = snapshot
     const sign = input.intent === 'buy' || input.intent === 'cover' ? 1 : -1
+    const columns = {
+      roomId: ref.roomId,
+      teamId: ref.teamId,
+      stockId: stock.id,
+      requestId: input.requestId,
+      requestHash: hash,
+      intent: input.intent,
+      quantity: sign * input.quantity,
+      limitPrice: input.limitPrice ?? null,
+    }
 
+    if (!decision.ok) {
+      const order = await tx.order.create({
+        data: {
+          ...columns,
+          acceptSeq: await reserveOrderSeq(tx, ref.roomId),
+          status: 'rejected',
+          rejectReason: decision.reason,
+          rejectMessage: decision.message,
+        },
+      })
+      tagLockSpan(order.status)
+      return { order: toOrderView({ ...order, stock }), replayed: false }
+    }
+
+    const { acceptSeq, event } = await reserveFillCounters(tx, ref.roomId)
     const order = await tx.order.create({
-      data: {
-        roomId: ref.roomId,
-        teamId: ref.teamId,
-        stockId: stock.id,
-        requestId: input.requestId,
-        requestHash: hash,
-        acceptSeq: await nextAcceptSeq(tx, ref.roomId),
-        intent: input.intent,
-        quantity: sign * input.quantity,
-        limitPrice: input.limitPrice ?? null,
-        status: decision.ok ? 'filled' : 'rejected',
-        avgPrice: decision.ok ? decision.averagePrice : null,
-        costPaise: decision.ok ? -decision.cashDeltaPaise : null,
-        rejectReason: decision.ok ? null : decision.reason,
-        rejectMessage: decision.ok ? null : decision.message,
-      },
-      include: { stock: { select: { ticker: true } } },
+      data: { ...columns, acceptSeq, status: 'filled', avgPrice: decision.averagePrice, costPaise: -decision.cashDeltaPaise },
     })
-    if (decision.ok) await applyFillEffects(tx, ref, stock, decision, order.id, 'fill')
+    await applyFillEffects(tx, { ...ref, stock, position }, event, decision, order.id, 'fill')
     tagLockSpan(order.status)
-    return { order: toOrderView(order), replayed: false }
+    return { order: toOrderView({ ...order, stock }), replayed: false }
   })
 }
 
