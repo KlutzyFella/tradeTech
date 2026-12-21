@@ -32,9 +32,9 @@ interface Judgement {
 }
 
 /**
- * Applies the trading gates and evaluates the ticket. A preview
- * skips the "round running", news pause and order interval gates: it only
- * estimates, and the client shows why trading is shut.
+ * Applies the trading gates and evaluates the ticket. A preview skips the
+ * "round running", news pause and order interval gates: it only estimates,
+ * and the client shows why trading is shut.
  */
 function judge(inputs: OrderInputs, ticket: OrderTicketInput, mode: 'place' | 'preview', now: number): Judgement {
   if (!(mode === 'place' ? TRADING_STATUSES : PREVIEW_STATUSES).has(inputs.room.status)) {

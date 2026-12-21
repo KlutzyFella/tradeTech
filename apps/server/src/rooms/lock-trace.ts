@@ -93,31 +93,27 @@ export function tagLockSpan(detail: string): void {
 }
 
 function record(span: Span, error: unknown): void {
-  try {
-    const endAt = performance.now()
-    const at = (t: number | undefined): number => t ?? endAt
-    const code = error === undefined ? undefined : error instanceof AppError ? error.code : 'error'
-    const group = [span.label, code === undefined ? span.detail : `rolled_back:${code}`].filter(Boolean).join(':')
-    const firstSqlAt = at(span.firstSqlAt)
-    const lockedAt = at(span.lockedAt)
-    state?.samples.push({
-      group,
-      startedAtMs: span.startedAtMs,
-      outcome: error === undefined ? 'committed' : 'rolled_back',
-      poolWaitMs: firstSqlAt - span.startAt,
-      beginMs: at(span.callbackAt) - firstSqlAt,
-      lockWaitMs: lockedAt - at(span.callbackAt),
-      workMs: at(span.fnDoneAt) - lockedAt,
-      commitMs: endAt - at(span.fnDoneAt),
-      heldMs: endAt - lockedAt,
-      totalMs: endAt - span.startAt,
-      roundTrips: span.roundTrips,
-    })
-    const examples = state?.examples.get(group) ?? []
-    if (examples.length < STATEMENT_EXAMPLES_PER_GROUP) state?.examples.set(group, [...examples, span.statements])
-  } catch {
-    // Tracing must never break the order path.
-  }
+  const endAt = performance.now()
+  const at = (t: number | undefined): number => t ?? endAt
+  const code = error === undefined ? undefined : error instanceof AppError ? error.code : 'error'
+  const group = [span.label, code === undefined ? span.detail : `rolled_back:${code}`].filter(Boolean).join(':')
+  const firstSqlAt = at(span.firstSqlAt)
+  const lockedAt = at(span.lockedAt)
+  state?.samples.push({
+    group,
+    startedAtMs: span.startedAtMs,
+    outcome: error === undefined ? 'committed' : 'rolled_back',
+    poolWaitMs: firstSqlAt - span.startAt,
+    beginMs: at(span.callbackAt) - firstSqlAt,
+    lockWaitMs: lockedAt - at(span.callbackAt),
+    workMs: at(span.fnDoneAt) - lockedAt,
+    commitMs: endAt - at(span.fnDoneAt),
+    heldMs: endAt - lockedAt,
+    totalMs: endAt - span.startAt,
+    roundTrips: span.roundTrips,
+  })
+  const examples = state?.examples.get(group) ?? []
+  if (examples.length < STATEMENT_EXAMPLES_PER_GROUP) state?.examples.set(group, [...examples, span.statements])
 }
 
 function countStatement(query: unknown): void {
