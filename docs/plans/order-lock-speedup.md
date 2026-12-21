@@ -42,7 +42,7 @@ Two other limiters could explain the 60-team number instead, and step 1 must rul
 ## Constraints that shape the design
 
 - **The lock must be its own statement, before any read that feeds a decision.** Under READ COMMITTED each statement takes its snapshot when it starts. A single statement that both takes the lock and reads would read with a snapshot taken before the lock was granted, so it could miss the previous order's commit. The floor is therefore `BEGIN`, lock, read, write, `COMMIT`: five round trips, while the engine math stays in TypeScript.
-- **`acceptedAt` defaults to `CURRENT_TIMESTAMP`, which is the transaction start time.** It is taken at `BEGIN`, before the lock wait. The rate limiter compares `Date.now()` with it. Anything that moves `BEGIN` (unit 4) changes what `acceptedAt` means, so set it explicitly from the server clock at lock time if `BEGIN` moves.
+- **`acceptedAt` comes from the server clock at insert time.** Prisma fills `@default(now())` on the client and sends it as a parameter (measured in unit 2), so it is taken inside the lock, not at `BEGIN`. The database default `CURRENT_TIMESTAMP` is never used on this path. Moving `BEGIN` (unit 4) does not change it.
 - **Liquidation shares the write path.** `recordForcedFill` (`src/risk/liquidation.ts`) calls `applyFillEffects`, so any change to that function's inputs migrates that caller in the same change.
 - Server TS stays erasable syntax, ids are decimal strings, money stays `BigInt` paise.
 
@@ -96,7 +96,7 @@ Expected: about 15 → 9 round trips. Re-run unit 0, the suite, and a load run.
 ### Unit 4: do it when they're not looking (only if unit 1 shows pool or lock wait matters)
 
 - **Replay fast path.** Before taking the lock, look up `(teamId, requestId)`. If a committed order exists, return it without the lock. Orders are never updated after insert, so the stored row is final. A miss falls through to the locked check, and the `(teamId, requestId)` unique index stays the backstop.
-- **In-process per-room queue** in front of `withRoomLock`, so queued orders on one instance wait without holding a pool connection or an open transaction. The advisory lock stays the correctness guarantee across instances. Set `acceptedAt` explicitly once `BEGIN` moves.
+- **In-process per-room queue** in front of `withRoomLock`, so queued orders on one instance wait without holding a pool connection or an open transaction. The advisory lock stays the correctness guarantee across instances.
 
 ### Unit 5: do it cheaper (only if units 2 to 4 miss the target)
 
