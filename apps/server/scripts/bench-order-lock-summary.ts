@@ -1,15 +1,21 @@
 /**
- * Summarises bench-order-lock.sh runs as markdown: one row per run, then the
- * median and range per (image, teams, tracing) configuration, then the decomposition
- * of the order's lock-held time and the pg_stat_statements cross-check.
+ * Summarises bench-order-lock.sh runs in two stages.
  *
- *   node scripts/bench-order-lock-summary.ts docs/perf/order-lock/baseline
+ *   node scripts/bench-order-lock-summary.ts --digest <run dir>...   raw run files -> <run dir>/digest.json
+ *   node scripts/bench-order-lock-summary.ts docs/perf/order-lock/baseline   digests -> markdown
+ *
+ * A digest holds every per-run number the tables use, so the second stage
+ * reads only digest.json, and a digested run no longer needs its trace,
+ * docker stats or pg_stat_statements snapshot. The markdown has one row per
+ * run, the median and range per (image, teams, tracing) configuration, the
+ * decomposition of the order's lock-held time and the pg_stat_statements
+ * cross-check.
  *
  * Arguments are run directories or directories that contain them. Profiled
  * runs (--cpu-prof) are listed but never aggregated. Trace statistics use only
  * spans that started inside the load test's window.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import type { LockSample as Sample } from '../src/rooms/lock-trace.ts'
@@ -202,6 +208,65 @@ function metrics(run: Run) {
 }
 type Metrics = ReturnType<typeof metrics>
 
+function heldSplit(run: Run) {
+  const example = run.trace?.statementExamples['order:filled']?.[0]
+  if (!example) return undefined
+  const afterLock = example.slice(example.findIndex((s) => s.includes('pg_advisory_xact_lock')) + 1)
+  const meanExec = new Map(run.pg.statements.map((s) => [normalise(s.query), Number(s.totalExecMs) / s.calls]))
+  return {
+    heldMs: group(inWindow(run), 'order:filled').heldP50,
+    statements: afterLock.length,
+    unmatched: afterLock.filter((s) => !meanExec.has(normalise(s))).length,
+    networkMs: afterLock.length * run.rttP50,
+    execMs: sum(afterLock.map((s) => meanExec.get(normalise(s)) ?? 0)),
+  }
+}
+
+function crossCheck(run: Run) {
+  if (!run.trace) return undefined
+  const end = Date.parse(run.pg.takenAt)
+  const spans = run.trace.samples.filter((s) => s.startedAtMs >= run.statsResetAtMs && s.startedAtMs <= end)
+  return {
+    lockCalls: sum(run.pg.statements.filter((s) => s.query.includes('pg_advisory_xact_lock')).map((s) => s.calls)),
+    spans: spans.length,
+    allCalls: sum(run.pg.statements.map((s) => s.calls)),
+    tracedTrips: sum(spans.map((s) => s.roundTrips)),
+    orders: run.loadtest.orderLatencyMs.count,
+    xactCommit: run.pg.database.xact_commit,
+  }
+}
+
+function digest(run: Run) {
+  const split = heldSplit(run)
+  const check = crossCheck(run)
+  return {
+    id: run.id,
+    image: run.image,
+    teams: run.teams,
+    traced: run.traced,
+    cpuProfile: run.cpuProfile,
+    outcomes: run.loadtest.outcomes,
+    metrics: metrics(run),
+    ...(split ? { heldSplit: split } : {}),
+    ...(check ? { crossCheck: check } : {}),
+  }
+}
+type Digest = ReturnType<typeof digest>
+
+function writeDigests(dirs: string[]): void {
+  for (const dir of dirs) {
+    writeFileSync(join(dir, 'digest.json'), `${JSON.stringify(digest(loadRun(dir)), null, 2)}\n`)
+    console.log(join(dir, 'digest.json'))
+  }
+}
+
+/** JSON writes NaN, the value of a metric a run has no data for, as null. */
+function readDigest(dir: string): Digest {
+  const file = join(dir, 'digest.json')
+  if (!existsSync(file)) throw new Error(`${dir} has no digest.json: run this script with --digest on it first`)
+  return JSON.parse(readFileSync(file, 'utf8'), (_key, value: unknown) => (value === null ? NaN : value)) as Digest
+}
+
 const COLUMNS: [keyof Metrics, string, number][] = [
   ['load1', 'load avg', 2],
   ['socketsConnected', 'sockets', 0],
@@ -236,13 +301,13 @@ const COLUMNS: [keyof Metrics, string, number][] = [
   ['bootOverWallRatio', 'boot/wall clock ratio', 3],
 ]
 
-function configKey(run: Run): string {
+function configKey(run: Digest): string {
   return `${run.image}, ${run.teams} teams, tracing ${run.traced ? 'on' : 'off'}`
 }
 
-function printAggregate(runs: Run[]): void {
+function printAggregate(runs: Digest[]): void {
   const byConfig = new Map<string, Metrics[]>()
-  for (const run of runs.filter((r) => !r.cpuProfile)) byConfig.set(configKey(run), [...(byConfig.get(configKey(run)) ?? []), metrics(run)])
+  for (const run of runs.filter((r) => !r.cpuProfile)) byConfig.set(configKey(run), [...(byConfig.get(configKey(run)) ?? []), run.metrics])
   const configs = [...byConfig.keys()]
   console.log('## Median [min, max] per configuration\n')
   console.log(`| metric | ${configs.map((c) => `${c} (n=${byConfig.get(c)!.length})`).join(' | ')} |`)
@@ -260,14 +325,14 @@ function printAggregate(runs: Run[]): void {
   console.log('')
 }
 
-function printRuns(runs: Run[]): void {
+function printRuns(runs: Digest[]): void {
   console.log('## Runs\n')
   const keys: (keyof Metrics)[] = ['load1', 'socketsConnected', 'ordersPerSec', 'orderP50', 'orderP95', 'orderP99', 'refetches', 'errors', 'filledHeldP50', 'filledHeldP95', 'lockUtilisation', 'loopDelayP99', 'appCpuMedian']
   console.log(`| run | ${keys.map((k) => COLUMNS.find(([c]) => c === k)![1]).join(' | ')} | outcomes |`)
   console.log(`|---|${keys.map(() => '---:').join('|')}|---|`)
   for (const run of runs) {
-    const m = metrics(run)
-    const outcomes = Object.entries(run.loadtest.outcomes)
+    const m = run.metrics
+    const outcomes = Object.entries(run.outcomes)
       .map(([k, v]) => `${k} ${v}`)
       .join(', ')
     console.log(`| ${run.id} | ${keys.map((k) => fmt(m[k], COLUMNS.find(([c]) => c === k)![2])).join(' | ')} | ${outcomes} |`)
@@ -275,54 +340,48 @@ function printRuns(runs: Run[]): void {
   console.log('')
 }
 
-function printHeldDecomposition(runs: Run[]): void {
+function printHeldDecomposition(runs: Digest[]): void {
   console.log('## Where a filled order\'s lock-held time goes (per run, p50)\n')
   console.log('| run | held p50 ms | statements after lock | network (trips x idle RTT p50) ms | Postgres execution ms | Node process (rest) ms | Node share |')
   console.log('|---|---:|---:|---:|---:|---:|---:|')
-  for (const run of runs.filter((r) => r.trace && !r.cpuProfile)) {
-    const example = run.trace!.statementExamples['order:filled']?.[0]
-    if (!example) continue
-    const afterLock = example.slice(example.findIndex((s) => s.includes('pg_advisory_xact_lock')) + 1)
-    const meanExec = new Map(run.pg.statements.map((s) => [normalise(s.query), Number(s.totalExecMs) / s.calls]))
-    const execMs = sum(afterLock.map((s) => meanExec.get(normalise(s)) ?? 0))
-    const unmatched = afterLock.filter((s) => !meanExec.has(normalise(s))).length
-    const held = group(inWindow(run), 'order:filled').heldP50
-    const network = afterLock.length * run.rttP50
-    const rest = held - network - execMs
+  for (const run of runs.filter((r) => !r.cpuProfile)) {
+    if (!run.heldSplit) continue
+    const { heldMs, statements, unmatched, networkMs, execMs } = run.heldSplit
+    const rest = heldMs - networkMs - execMs
     console.log(
-      `| ${run.id} | ${fmt(held)} | ${afterLock.length}${unmatched ? ` (${unmatched} unmatched)` : ''} | ${fmt(network)} | ${fmt(execMs)} | ${fmt(rest)} | ${fmt(rest / held, 2)} |`,
+      `| ${run.id} | ${fmt(heldMs)} | ${statements}${unmatched ? ` (${unmatched} unmatched)` : ''} | ${fmt(networkMs)} | ${fmt(execMs)} | ${fmt(rest)} | ${fmt(rest / heldMs, 2)} |`,
     )
   }
   console.log('')
 }
 
-function printCrossCheck(runs: Run[]): void {
+function printCrossCheck(runs: Digest[]): void {
   console.log('## Round-trip cross-check against pg_stat_statements (stats window: reset before load-test setup, read after the load)\n')
   console.log('| run | pg advisory-lock calls | traced lock spans | pg calls, all statements | traced round trips in lock spans | pg calls / order | traced in-lock trips / order | outside lock / order | xact_commit |')
   console.log('|---|---:|---:|---:|---:|---:|---:|---:|---:|')
-  for (const run of runs.filter((r) => r.trace && !r.cpuProfile)) {
-    const end = Date.parse(run.pg.takenAt)
-    const spans = run.trace!.samples.filter((s) => s.startedAtMs >= run.statsResetAtMs && s.startedAtMs <= end)
-    const lockCalls = sum(run.pg.statements.filter((s) => s.query.includes('pg_advisory_xact_lock')).map((s) => s.calls))
-    const allCalls = sum(run.pg.statements.map((s) => s.calls))
-    const traced = sum(spans.map((s) => s.roundTrips))
-    const orders = run.loadtest.orderLatencyMs.count
+  for (const run of runs.filter((r) => !r.cpuProfile)) {
+    if (!run.crossCheck) continue
+    const { lockCalls, spans, allCalls, tracedTrips, orders, xactCommit } = run.crossCheck
     console.log(
-      `| ${run.id} | ${lockCalls} | ${spans.length} | ${allCalls} | ${traced} | ${fmt(allCalls / orders)} | ${fmt(traced / orders)} | ${fmt((allCalls - traced) / orders)} | ${run.pg.database.xact_commit} |`,
+      `| ${run.id} | ${lockCalls} | ${spans} | ${allCalls} | ${tracedTrips} | ${fmt(allCalls / orders)} | ${fmt(tracedTrips / orders)} | ${fmt((allCalls - tracedTrips) / orders)} | ${xactCommit} |`,
     )
   }
   console.log('')
 }
 
 const args = process.argv.slice(2)
-if (args.length === 0) {
-  console.error('usage: node scripts/bench-order-lock-summary.ts <run dir or parent dir>...')
+const digesting = args[0] === '--digest'
+const dirs = findRuns(digesting ? args.slice(1) : args)
+if (dirs.length === 0) {
+  console.error('usage: node scripts/bench-order-lock-summary.ts [--digest] <run dir or parent dir>...')
   process.exit(2)
 }
-const runs = findRuns(args)
-  .map(loadRun)
-  .sort((a, b) => a.id.localeCompare(b.id))
-printAggregate(runs)
-printRuns(runs)
-printHeldDecomposition(runs)
-printCrossCheck(runs)
+if (digesting) {
+  writeDigests(dirs)
+} else {
+  const runs = dirs.map(readDigest).sort((a, b) => a.id.localeCompare(b.id))
+  printAggregate(runs)
+  printRuns(runs)
+  printHeldDecomposition(runs)
+  printCrossCheck(runs)
+}

@@ -21,6 +21,12 @@
 #   app.log.gz       the server's log
 #   *.cpuprofile     a V8 CPU profile of the server (--cpu-prof only; profiling slows the
 #                    server, so never report latency from a profiled run)
+#   digest.json      the per-run statistics that bench-order-lock-summary.ts makes its
+#                    tables from, written last (only when the load test succeeded)
+#
+# To keep a run as evidence in the repo, copy only the small files: meta.json,
+# uptime.txt, rtt-probe.json, loadtest.json, loadgen-time.txt, timing.json and
+# digest.json.
 #
 # The out-root defaults to ${XDG_CACHE_HOME:-$HOME/.cache}/tradetech-bench, outside
 # the repo. It must be under $HOME when Docker is the snap package (it can
@@ -211,6 +217,8 @@ if [ "$TRACE" = 1 ]; then
     [ "$LOADTEST_STATUS" != 0 ] || LOADTEST_STATUS=3
   fi
 fi
+
+[ "$LOADTEST_STATUS" != 0 ] || node "$SERVER_DIR/scripts/bench-order-lock-summary.ts" --digest "$OUT" >/dev/null
 
 echo "$OUT"
 for f in "$OUT"/*; do echo "  $f"; done

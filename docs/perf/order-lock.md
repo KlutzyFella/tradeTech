@@ -13,10 +13,10 @@ git archive <ref> | docker build -q --label tradetech.commit=$(git rev-parse <re
 Run one 60-second load test against that image:
 
 ```bash
-apps/server/scripts/bench-order-lock.sh --image tradetech:<tag> --teams 60 --seconds 60 --out-root docs/perf/order-lock/<side>
+apps/server/scripts/bench-order-lock.sh --image tradetech:<tag> --teams 60 --seconds 60
 ```
 
-Each run starts a fresh Postgres 17 with `pg_stat_statements`, applies the image's migrations, creates the host, and starts the app with `ROOM_LOCK_TRACE=true`. Then it runs `apps/server/scripts/loadtest.ts` and snapshots `pg_stat_statements` and `pg_stat_database`. Last, it stops the app with SIGTERM, which writes the trace, and removes both containers. Pass `--trace 0` to run without tracing. The script's header lists every file a run writes. Images built before tracing switched from `ROOM_LOCK_TRACE=1` to `ROOM_LOCK_TRACE=true`, the 21 Dec `tradetech:baseline` and `tradetech:unit3` among them, refuse `true` at startup. Rerun those with the harness from a commit before that switch.
+Runs go to `${XDG_CACHE_HOME:-$HOME/.cache}/tradetech-bench/` unless you pass `--out-root`. Each run starts a fresh Postgres 17 with `pg_stat_statements`, applies the image's migrations, creates the host, and starts the app with `ROOM_LOCK_TRACE=true`. Then it runs `apps/server/scripts/loadtest.ts` and snapshots `pg_stat_statements` and `pg_stat_database`. Then it stops the app with SIGTERM, which writes the trace, and removes both containers. Last, it writes `digest.json`, the per-run statistics that the summary's tables use. Pass `--trace 0` to run without tracing. The script's header lists every file a run writes. Images built before tracing switched from `ROOM_LOCK_TRACE=1` to `ROOM_LOCK_TRACE=true`, the 21 Dec `tradetech:baseline` and `tradetech:unit3` among them, refuse `true` at startup. Rerun those with the harness from a commit before that switch, then write the digest with `node apps/server/scripts/bench-order-lock-summary.ts --digest <run dir>`.
 
 Summarise any set of runs:
 
@@ -24,7 +24,30 @@ Summarise any set of runs:
 node apps/server/scripts/bench-order-lock-summary.ts docs/perf/order-lock/ab-20261221/quiet
 ```
 
+The summary reads only each run's `digest.json`. To keep a run as evidence in this folder, copy only its small files:
+
+```bash
+run=~/.cache/tradetech-bench/<run id>
+mkdir -p docs/perf/order-lock/<set>/${run##*/}
+cp "$run"/{meta,loadtest,timing,rtt-probe,digest}.json "$run"/{uptime,loadgen-time}.txt docs/perf/order-lock/<set>/${run##*/}/
+```
+
+The trace, `docker stats` samples, `pg_stat_statements` snapshot and load-test output stay out of the repo.
+
 The summary groups runs by image, team count and tracing. To compare two images, alternate them (before, after, before, after) so drift on the host hits both sides. Compare only runs made in one host state. A boot/wall clock ratio far below 1 means the host suspended during the run, so discard that run (see "The host slept twice and was slower after the second time").
+
+### Raw artifacts
+
+The repo keeps each run's digest and small files. The raw files of all 39 runs are archived outside the repo as `order-lock-raw-20261221.tar.gz` (5.9 MB, sha256 `3dc9f3fbdf05a0b39b47f69b08df98de1e192f04cf44fd131de0e0b352485e8c`). The raw files are the gzipped traces, `docker-stats.jsonl`, `pg-stats.json`, `loadtest.out` and `loadtest.err`. They were never pushed, so the archive is the only copy. It is kept on the benchmark host in `.bench-scratch/`; ask the author for it.
+
+To regenerate the digests from it, extract the archive and digest every run. The resulting tree matches this folder, digests included:
+
+```bash
+mkdir raw && tar -xzf order-lock-raw-20261221.tar.gz -C raw
+node apps/server/scripts/bench-order-lock-summary.ts --digest raw/docs/perf/order-lock
+```
+
+The per-statement counts quoted in the baseline's round-trip cross-check come from the `pg-stats.json` files in the archive.
 
 ## After units 2 and 3: interleaved A/B, 21 Dec
 
@@ -38,7 +61,7 @@ The summary groups runs by image, team count and tracing. To compare two images,
 - No other project's containers ran. The load average before a run was 0.9 to 3.0. The development Postgres (`tradetech-postgres-1`) was up and idle.
 - The host was rebooted after the baseline. The boot/wall clock ratio is now 1.000 in every kept run, against 1.07 to 1.12 on 20 Dec. Latencies from the two days are not comparable, so only the interleaved runs in this section count.
 
-The raw artifacts are under [ab-20261221/](order-lock/ab-20261221/), one folder per run. Trace JSONs are gzipped. App logs are not committed.
+Each run's digest and small files are under [ab-20261221/](order-lock/ab-20261221/), one folder per run. The raw files are in the archive described under "Raw artifacts". App logs are not committed.
 
 ### The host slept twice and was slower after the second time
 
@@ -370,7 +393,7 @@ The host was rebooted between these runs and the A/B above, and the boot/wall cl
 - Runs: 5 at 20 teams and 5 at 60 teams, interleaved, with tracing on. Then 2 at 60 teams with tracing off, and 1 at 150 teams with tracing on. Every run lasted 60 seconds, connected every socket, made refetches, and had 0 errors.
 - Other load: the host's load average before a run was 1.0 to 2.8. Containers from another project (about 20% of one core) ran throughout, and I could not stop them. Interleaving spreads that noise across both team counts.
 
-The raw artifacts are under [baseline/](order-lock/baseline/), one folder per run. Trace JSONs are gzipped. App logs are not committed: they hold only info-level request lines, about 9 MB in all.
+Each run's digest and small files are under [baseline/](order-lock/baseline/), one folder per run. The raw files are in the archive described under "Raw artifacts". App logs are not committed: they hold only info-level request lines, about 9 MB in all.
 
 ### Results
 

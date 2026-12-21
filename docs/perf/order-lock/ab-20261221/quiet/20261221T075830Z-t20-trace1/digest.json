@@ -1,0 +1,61 @@
+{
+  "id": "20261221T075830Z-t20-trace1",
+  "image": "tradetech:unit3",
+  "teams": 20,
+  "traced": true,
+  "cpuProfile": false,
+  "outcomes": {
+    "filled": 935,
+    "rejected:crosses_zero": 75,
+    "rejected:wrong_intent": 42,
+    "refused:news_pause": 12
+  },
+  "metrics": {
+    "load1": 1.2,
+    "socketsConnected": 20,
+    "ordersPerSec": 17.4,
+    "orderP50": 27,
+    "orderP95": 67,
+    "orderP99": 102,
+    "refetches": 3384,
+    "refetchP95": 90,
+    "errors": 0,
+    "filledShare": 0.8787593984962406,
+    "refusedShare": 0.011278195488721804,
+    "clockDriftMs": -14,
+    "filledRoundTrips": 12.050267379679145,
+    "filledHeldP50": 13.535160999999789,
+    "filledHeldP95": 27.077892000001157,
+    "filledLockWaitP95": 20.866845000004105,
+    "filledPoolWaitP95": 8.299503999999615,
+    "filledTotalP95": 45.60146600000007,
+    "rejectedRoundTrips": 6.068376068376068,
+    "rejectedHeldP50": 7.819515000000138,
+    "rejectedHeldP95": 16.22013700000025,
+    "tickCount": 61,
+    "tickHeldP50": 22.3458950000022,
+    "tickHeldP95": 40.31036300000051,
+    "loopDelayP99": 3.71,
+    "lockUtilisation": 0.28620351467165395,
+    "appCpuMedian": 44.8,
+    "appCpuP90": 54.58,
+    "pgCpuMedian": 32,
+    "loadgenCores": 0.09809910124870755,
+    "bootOverWallRatio": 1.0000318126869412
+  },
+  "heldSplit": {
+    "heldMs": 13.535160999999789,
+    "statements": 10,
+    "unmatched": 0,
+    "networkMs": 2.08,
+    "execMs": 1.1833045125088424
+  },
+  "crossCheck": {
+    "lockCalls": 1143,
+    "spans": 1143,
+    "allCalls": 74450,
+    "tracedTrips": 13522,
+    "orders": 1064,
+    "xactCommit": 38250
+  }
+}
