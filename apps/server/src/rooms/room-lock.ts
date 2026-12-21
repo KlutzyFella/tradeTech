@@ -26,7 +26,7 @@ export async function withRoomLock<T>(db: PrismaClient, roomId: bigint, label: L
 
 declare const reserved: unique symbol
 
-export interface EventSlot {
+interface EventSlot {
   readonly offset: bigint
   readonly marketVersion: bigint
   readonly [reserved]: true

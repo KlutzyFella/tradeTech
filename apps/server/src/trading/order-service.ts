@@ -4,21 +4,16 @@ import { evaluateOrder, type OrderDecision } from '@tradetech/engine'
 import type { Position, PrismaClient, Stock } from '../generated/prisma/client.ts'
 import { AppError, notFound } from '../http/errors.ts'
 import { tagLockSpan } from '../rooms/lock-trace.ts'
-import { reserveFillCounters, reserveOrderSeq, withRoomLock } from '../rooms/room-lock.ts'
+import { reserveOrderSeq, withRoomLock } from '../rooms/room-lock.ts'
 import { parseRoomRules } from '../rooms/rules.ts'
-import { applyFillEffects } from './fills.ts'
+import { recordFill } from './fills.ts'
 import { quotesFor, stockTradingState } from './market-state.ts'
-import { loadOrderInputs, type OrderInputs } from './order-inputs.ts'
+import { loadOrderInputs, type OrderInputs, type TeamRef } from './order-inputs.ts'
 import { toOrderView } from './views.ts'
 
 const TRADING_STATUSES = new Set(['practice', 'live'])
 /** Estimates are read-only, so they also work while paused and between rounds (prices are frozen then). */
 const PREVIEW_STATUSES = new Set(['practice', 'live', 'paused'])
-
-export interface TeamRef {
-  readonly teamId: bigint
-  readonly roomId: bigint
-}
 
 function requestHash(ticket: OrderTicketInput): string {
   const canonical = JSON.stringify([ticket.stockId, ticket.intent, ticket.quantity, ticket.limitPrice ?? null])
@@ -94,22 +89,17 @@ export async function placeOrder(db: PrismaClient, ref: TeamRef, input: PlaceOrd
     }
 
     const { decision, stock, position } = judge(inputs, input, 'place', Date.now())
-    const sign = input.intent === 'buy' || input.intent === 'cover' ? 1 : -1
-    const columns = {
-      roomId: ref.roomId,
-      teamId: ref.teamId,
-      stockId: stock.id,
-      requestId: input.requestId,
-      requestHash: hash,
-      intent: input.intent,
-      quantity: sign * input.quantity,
-      limitPrice: input.limitPrice ?? null,
-    }
+    const ticket = { requestId: input.requestId, requestHash: hash, intent: input.intent, limitPrice: input.limitPrice ?? null }
 
     if (!decision.ok) {
+      const sign = input.intent === 'buy' || input.intent === 'cover' ? 1 : -1
       const order = await tx.order.create({
         data: {
-          ...columns,
+          roomId: ref.roomId,
+          teamId: ref.teamId,
+          stockId: stock.id,
+          ...ticket,
+          quantity: sign * input.quantity,
           acceptSeq: await reserveOrderSeq(tx, ref.roomId),
           status: 'rejected',
           rejectReason: decision.reason,
@@ -120,11 +110,7 @@ export async function placeOrder(db: PrismaClient, ref: TeamRef, input: PlaceOrd
       return { order: toOrderView({ ...order, stock }), replayed: false }
     }
 
-    const { acceptSeq, event } = await reserveFillCounters(tx, ref.roomId)
-    const order = await tx.order.create({
-      data: { ...columns, acceptSeq, status: 'filled', avgPrice: decision.averagePrice, costPaise: -decision.cashDeltaPaise },
-    })
-    await applyFillEffects(tx, { ...ref, stock, position }, event, decision, order.id, 'fill')
+    const { order } = await recordFill(tx, { ...ref, stock, position }, ticket, decision, 'fill')
     tagLockSpan(order.status)
     return { order: toOrderView({ ...order, stock }), replayed: false }
   })

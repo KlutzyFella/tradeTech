@@ -1,6 +1,10 @@
 import type { Order, Position, PrismaClient, Room, Stock, Team } from '../generated/prisma/client.ts'
 import type { Tx } from '../rooms/room-lock.ts'
-import type { TeamRef } from './order-service.ts'
+
+export interface TeamRef {
+  readonly teamId: bigint
+  readonly roomId: bigint
+}
 
 export interface OrderInputs {
   readonly prior: (Order & { stock: { ticker: string } }) | null
