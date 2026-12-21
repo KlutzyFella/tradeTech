@@ -26,7 +26,7 @@ export async function resetTeamPassword(db: PrismaClient, room: Room, teamId: bi
  */
 export async function setTeamStatus(db: PrismaClient, room: Room, teamId: bigint, status: 'active' | 'disqualified', reason: string): Promise<void> {
   await ownedTeam(db, room, teamId)
-  await withRoomLock(db, room.id, 'host', async (tx) => {
+  await withRoomLock(db, room.id, async (tx) => {
     const { status: roomStatus } = await tx.room.findUniqueOrThrow({ where: { id: room.id }, select: { status: true } })
     if (roomStatus === 'closed') throw new AppError(409, 'room_closed', 'Results are final; team status can no longer change.')
     const team = await tx.team.findUniqueOrThrow({ where: { id: teamId } })

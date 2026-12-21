@@ -6,6 +6,7 @@ import { samplePricesIfDue } from '../market/price-history.ts'
 import { publishNewsItem } from '../news/news-service.ts'
 import { signal } from '../plugins/realtime.ts'
 import { enforceMaintenance } from '../risk/liquidation.ts'
+import { tagLockSpan } from '../rooms/lock-trace.ts'
 import { withRoomLock } from '../rooms/room-lock.ts'
 import { MAX_TICK_MS } from './clock.ts'
 import { transitionRound } from './round-service.ts'
@@ -30,7 +31,8 @@ const IDLE: TickResult = { ran: false, pressureMoved: false, newsPublished: 0, l
  * under the lock precede this tick; none are accepted after the cutoff.
  */
 export async function tickRoom(db: PrismaClient, roomId: bigint, now: Date): Promise<TickResult> {
-  return withRoomLock(db, roomId, 'tick', async (tx) => {
+  return withRoomLock(db, roomId, async (tx) => {
+    tagLockSpan('tick')
     const round = await tx.round.findFirst({ where: { roomId, status: 'running' } })
     if (!round || !round.lastTickAt) return IDLE
     const dt = Math.min(MAX_TICK_MS, Math.max(0, now.getTime() - round.lastTickAt.getTime()))
@@ -73,7 +75,7 @@ export async function recoverRunningRounds(db: PrismaClient, now = new Date()): 
     where: { status: 'running', OR: [{ lastTickAt: null }, { lastTickAt: { lt: staleBefore } }] },
   })
   for (const round of running) {
-    await withRoomLock(db, round.roomId, 'round', async (tx) => {
+    await withRoomLock(db, round.roomId, async (tx) => {
       const fresh = await tx.round.findUniqueOrThrow({ where: { id: round.id } })
       if (fresh.status !== 'running') return
       // Only time up to the last recorded tick counts.

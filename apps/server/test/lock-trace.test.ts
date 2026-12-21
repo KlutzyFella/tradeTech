@@ -4,30 +4,37 @@ import { lockTraceSummary, markSpan, startLockTrace, tagLockSpan, traceLock } fr
 
 describe('room lock trace', () => {
   it('runs the callback untraced until started', async () => {
-    expect(await traceLock('order', async (span) => (span === undefined ? 'untraced' : 'traced'))).toBe('untraced')
+    expect(await traceLock(async () => 'ok')).toBe('ok')
     expect(lockTraceSummary()).toBeUndefined()
   })
 
-  it('groups committed spans by tag and rolled-back spans by error code, without changing results', async () => {
+  it('groups committed spans by tag and rolled-back spans by tag and error code, without changing results', async () => {
     const before = Date.now()
     startLockTrace()
-    const filled = await traceLock('order', async (span) => {
-      markSpan(span, 'callbackAt')
-      markSpan(span, 'lockedAt')
-      tagLockSpan('filled')
-      markSpan(span, 'fnDoneAt')
+    const filled = await traceLock(async () => {
+      markSpan('callbackAt')
+      markSpan('lockedAt')
+      tagLockSpan('order:filled')
+      markSpan('fnDoneAt')
       return 'ok'
     })
     const refusal = new AppError(429, 'rate_limited', 'slow down')
-    await expect(traceLock('order', async () => Promise.reject(refusal))).rejects.toBe(refusal)
-    await expect(traceLock('tick', async () => Promise.reject(new Error('boom')))).rejects.toThrow('boom')
+    await expect(
+      traceLock(async () => {
+        tagLockSpan('order')
+        throw refusal
+      }),
+    ).rejects.toBe(refusal)
+    await expect(traceLock(async () => Promise.reject(new Error('boom')))).rejects.toThrow('boom')
+    await traceLock(async () => 'host write')
 
     expect(filled).toBe('ok')
     const summary = lockTraceSummary()
     expect(summary?.samples.map((s) => [s.group, s.outcome])).toEqual([
       ['order:filled', 'committed'],
       ['order:rolled_back:rate_limited', 'rolled_back'],
-      ['tick:rolled_back:error', 'rolled_back'],
+      ['untagged:rolled_back:error', 'rolled_back'],
+      ['untagged', 'committed'],
     ])
     for (const s of summary?.samples ?? []) {
       expect(s.heldMs).toBeLessThanOrEqual(s.totalMs)

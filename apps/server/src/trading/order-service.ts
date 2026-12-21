@@ -77,14 +77,15 @@ function enforceRateLimit(lastAcceptedAt: Date | null, minIntervalMs: number, no
  */
 export async function placeOrder(db: PrismaClient, ref: TeamRef, input: PlaceOrder): Promise<PlaceOrderResult> {
   const hash = requestHash(input)
-  return withRoomLock(db, ref.roomId, 'order', async (tx) => {
+  return withRoomLock(db, ref.roomId, async (tx) => {
+    tagLockSpan('order')
     const inputs = await loadOrderInputs(tx, ref, input.requestId)
     const { prior } = inputs
     if (prior) {
       if (prior.requestHash !== hash) {
         throw new AppError(409, 'idempotency_conflict', 'This request id was already used for a different order.')
       }
-      tagLockSpan('replayed')
+      tagLockSpan('order:replayed')
       return { order: toOrderView(prior), replayed: true }
     }
 
@@ -106,12 +107,12 @@ export async function placeOrder(db: PrismaClient, ref: TeamRef, input: PlaceOrd
           rejectMessage: decision.message,
         },
       })
-      tagLockSpan(order.status)
+      tagLockSpan(`order:${order.status}`)
       return { order: toOrderView({ ...order, stock }), replayed: false }
     }
 
     const { order } = await recordFill(tx, { ...ref, stock, position }, ticket, decision, 'fill')
-    tagLockSpan(order.status)
+    tagLockSpan(`order:${order.status}`)
     return { order: toOrderView({ ...order, stock }), replayed: false }
   })
 }

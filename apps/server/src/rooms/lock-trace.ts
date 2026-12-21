@@ -4,10 +4,7 @@ import { monitorEventLoopDelay, performance } from 'node:perf_hooks'
 import pg from 'pg'
 import { AppError } from '../http/errors.ts'
 
-export type LockLabel = 'order' | 'tick' | 'round' | 'news' | 'host'
-
 interface Span {
-  readonly label: LockLabel
   readonly startAt: number
   readonly startedAtMs: number
   firstSqlAt?: number
@@ -15,7 +12,7 @@ interface Span {
   lockedAt?: number
   fnDoneAt?: number
   roundTrips: number
-  detail?: string
+  tag?: string
   readonly statements: string[]
 }
 
@@ -59,12 +56,12 @@ export function startLockTrace(): void {
   state = { startedAt: new Date(), loopDelay, samples: [], examples: new Map() }
 }
 
-export function traceLock<T>(label: LockLabel, run: (span: Span | undefined) => Promise<T>): Promise<T> {
-  if (!state) return run(undefined)
-  const span: Span = { label, startAt: performance.now(), startedAtMs: Date.now(), roundTrips: 0, statements: [] }
+export function traceLock<T>(run: () => Promise<T>): Promise<T> {
+  if (!state) return run()
+  const span: Span = { startAt: performance.now(), startedAtMs: Date.now(), roundTrips: 0, statements: [] }
   return spans.run(span, async () => {
     try {
-      const result = await run(span)
+      const result = await run()
       record(span, undefined)
       return result
     } catch (error: unknown) {
@@ -74,20 +71,23 @@ export function traceLock<T>(label: LockLabel, run: (span: Span | undefined) => 
   })
 }
 
-export function markSpan(span: Span | undefined, point: 'callbackAt' | 'lockedAt' | 'fnDoneAt'): void {
+export function markSpan(point: 'callbackAt' | 'lockedAt' | 'fnDoneAt'): void {
+  const span = spans.getStore()
   if (span) span[point] = performance.now()
 }
 
-export function tagLockSpan(detail: string): void {
+/** Names the current lock span's group in the trace. Spans nobody tags are grouped as 'untagged'. */
+export function tagLockSpan(tag: string): void {
   const span = spans.getStore()
-  if (span) span.detail = detail
+  if (span) span.tag = tag
 }
 
 function record(span: Span, error: unknown): void {
   const endAt = performance.now()
   const at = (t: number | undefined): number => t ?? endAt
   const code = error === undefined ? undefined : error instanceof AppError ? error.code : 'error'
-  const group = [span.label, code === undefined ? span.detail : `rolled_back:${code}`].filter(Boolean).join(':')
+  const tag = span.tag ?? 'untagged'
+  const group = code === undefined ? tag : `${tag}:rolled_back:${code}`
   const firstSqlAt = at(span.firstSqlAt)
   const lockedAt = at(span.lockedAt)
   state?.samples.push({

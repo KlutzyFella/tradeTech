@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from '../generated/prisma/client.ts'
-import { markSpan, traceLock, type LockLabel } from './lock-trace.ts'
+import { markSpan, traceLock } from './lock-trace.ts'
 
 export type Tx = Prisma.TransactionClient
 
@@ -8,15 +8,15 @@ export type Tx = Prisma.TransactionClient
  * pg_advisory_xact_lock(roomId), so all mutations of a room — and of every
  * team in it — are serialized. The lock is released on commit/rollback.
  */
-export async function withRoomLock<T>(db: PrismaClient, roomId: bigint, label: LockLabel, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  return traceLock(label, (span) =>
+export async function withRoomLock<T>(db: PrismaClient, roomId: bigint, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return traceLock(() =>
     db.$transaction(
       async (tx) => {
-        markSpan(span, 'callbackAt')
+        markSpan('callbackAt')
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(${roomId})`
-        markSpan(span, 'lockedAt')
+        markSpan('lockedAt')
         const result = await fn(tx)
-        markSpan(span, 'fnDoneAt')
+        markSpan('fnDoneAt')
         return result
       },
       { maxWait: 5_000, timeout: 10_000 },

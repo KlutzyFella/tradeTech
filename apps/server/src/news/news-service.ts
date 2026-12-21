@@ -68,7 +68,7 @@ async function assertCanMovePrices(tx: Tx, roomId: bigint): Promise<void> {
 }
 
 export async function createNews(db: PrismaClient, room: Room, input: NewsInput, now = new Date()): Promise<HostNewsView> {
-  return withRoomLock(db, room.id, 'news', async (tx) => {
+  return withRoomLock(db, room.id, async (tx) => {
     await assertImpactsInRoom(tx, room.id, input.impacts)
     if (input.mode === 'publish' && input.kind === 'mechanical') await assertCanMovePrices(tx, room.id)
     let roundId: bigint | null = null
@@ -97,7 +97,7 @@ export async function createNews(db: PrismaClient, room: Room, input: NewsInput,
 
 /** Publishes a draft or scheduled item immediately. */
 export async function publishNow(db: PrismaClient, room: Room, newsId: bigint, now = new Date()): Promise<void> {
-  await withRoomLock(db, room.id, 'news', async (tx) => {
+  await withRoomLock(db, room.id, async (tx) => {
     const item = await tx.newsItem.findFirst({ where: { id: newsId, roomId: room.id } })
     if (!item) throw notFound('News item')
     if (item.status === 'published') throw new AppError(409, 'already_published', 'This item is already published.')
@@ -111,7 +111,7 @@ export async function publishNow(db: PrismaClient, room: Room, newsId: bigint, n
  * current round. Refuses minutes past the round's end: it would never fire.
  */
 export async function scheduleNews(db: PrismaClient, room: Room, newsId: bigint, minute: number): Promise<void> {
-  await withRoomLock(db, room.id, 'news', async (tx) => {
+  await withRoomLock(db, room.id, async (tx) => {
     const item = await tx.newsItem.findFirst({ where: { id: newsId, roomId: room.id } })
     if (!item) throw notFound('News item')
     if (item.status === 'published') throw new AppError(409, 'already_published', 'This item is already published.')

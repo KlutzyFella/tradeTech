@@ -8,7 +8,7 @@ import { activeElapsedMs, latestRound, unfinishedRound } from './clock.ts'
 const MS_PER_MINUTE = 60_000
 
 export async function createRound(db: PrismaClient, room: Room, durationMinutes: number): Promise<Round> {
-  return withRoomLock(db, room.id, 'round', async (tx) => {
+  return withRoomLock(db, room.id, async (tx) => {
     const { status } = await tx.room.findUniqueOrThrow({ where: { id: room.id }, select: { status: true } })
     if (status !== 'practice' && status !== 'live') {
       throw new AppError(409, 'room_not_open', 'Open practice or go live before creating a round.')
@@ -60,7 +60,7 @@ export async function transitionRound(tx: Tx, round: Round, to: Round['status'],
 }
 
 export async function roundAction(db: PrismaClient, room: Room, action: RoundAction, now = new Date()): Promise<Round> {
-  return withRoomLock(db, room.id, 'round', async (tx) => {
+  return withRoomLock(db, room.id, async (tx) => {
     const round = await unfinishedRound(tx, room.id)
     if (!round) throw new AppError(409, 'no_round', 'Create a round first.')
     const rule = TRANSITIONS[action]
