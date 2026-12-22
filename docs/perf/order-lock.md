@@ -2,6 +2,24 @@
 
 This page records how long an order holds the per-room lock (ADR 0002), how many SQL round trips it makes there, and what limits order latency. The plan is [docs/plans/order-lock-speedup.md](../plans/order-lock-speedup.md). Both sides of the comparison come from the same harness, and only the image changes. The A/B after units 2 and 3 comes first. The 20 Dec baseline follows it.
 
+## Summary
+
+Same load script, same host, before and after interleaved. Each cell is the median of 4 or 5 runs, in milliseconds unless marked.
+
+| | 20 teams before | 20 teams after | 60 teams before | 60 teams after |
+|---|---|---|---|---|
+| Order p95 | 98 | 71 | 349 | 213 |
+| Round trips, filled order | 23.0 | 12.1 | 23.5 | 12.2 |
+| Round trips, rejected order | 14.0 | 6.0 | 14.2 | 6.2 |
+| Lock held p50 / p95, filled order | 18.8 / 40.9 | 13.5 / 27.1 | 16.7 / 42.2 | 10.8 / 31.1 |
+| Lock utilisation | 0.40 | 0.29 | 0.94 | 0.66 |
+
+- At 60 teams the lock was the limiter before. After the change, Node CPU is the limiter.
+- At 150 teams the lock still saturates. Throughput rose from 32–38 to 51–61 orders/s, and p95 fell from 3.2–4.6 s to 1.7–2.2 s.
+- The change: every input to an order decision is now read in one statement after the lock. Room counters are reserved in one update. The fill path no longer re-reads rows it already holds. See [What changed](#what-changed) and [Why it is still correct when two orders arrive together](#why-it-is-still-correct-when-two-orders-arrive-together).
+- Missed: the plan aimed to halve lock time and reach 9 round trips. Lock time fell 35% and round trips fell to 12.2.
+- All numbers come from a WSL2 laptop, not production. Before p95 here is 98 ms and 349 ms, against the runbook's 113 ms and 455 ms. Compare before with after, not with the runbook.
+
 ## How to rerun
 
 Build an image from a commit. The label records which commit the server code came from.
